@@ -4,6 +4,9 @@
     "datasources.access",
     "roles.custom",
     "rows.rules",
-    "theme.custom"
+    "theme.custom",
+    "dashboards.filters",
+    "dashboards.share",
+    "onboarding.wizard"
   ]
 }

@@ -7,8 +7,9 @@
 
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
-import { type DashboardPanel, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { type DashboardPanel, byReadingOrder, effectiveFilterValues, filterValuesFromParams, upgradeDashboardConfig } from '@paarvix/shared';
+import { filterSummary } from '../filters/filter-text';
 import { errorText } from '../../../core/services/admin-api.service';
 import { DashboardsApiService, type DashboardItem } from '../../../core/services/dashboards-api.service';
 import type { PanelData } from '../../../core/services/panel-data.service';
@@ -38,6 +39,15 @@ export class TvComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(DashboardsApiService);
   readonly theme = inject(ThemeService);
+  private readonly t = inject(TranslateService);
+
+  /** Filters come from the address (the dashboard's TV button carries them), else their defaults. A wall has no controls. */
+  readonly filterValues = computed(() => {
+    const filters = upgradeDashboardConfig(this.dashboard()?.config).filters;
+    const q = this.route.snapshot.queryParamMap;
+    return effectiveFilterValues(filters, filterValuesFromParams((k) => q.getAll(k), filters));
+  });
+  readonly filterLine = computed(() => filterSummary(upgradeDashboardConfig(this.dashboard()?.config).filters, this.filterValues(), this.t));
 
   readonly dashboard = signal<DashboardItem | null>(null);
   readonly error = signal('');

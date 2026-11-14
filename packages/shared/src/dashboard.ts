@@ -5,6 +5,8 @@
  * Commercial licenses: support@kannantech.com
  */
 
+import type { DashboardFilter } from './filters';
+
 /** How a panel shows its query's result. */
 export type PanelVizType = 'kpi' | 'bar' | 'line' | 'pie' | 'table' | 'text';
 
@@ -60,6 +62,8 @@ export interface DashboardConfig {
   schemaVersion: 1 | 2;
   sections?: DashboardSection[];
   panels: DashboardPanel[];
+  /** Filters shown above the panels. See filters.ts. */
+  filters?: DashboardFilter[];
 }
 
 export const DASHBOARD_COLUMNS = 12;
@@ -91,7 +95,7 @@ export function byReadingOrder(a: DashboardPanel, b: DashboardPanel): number {
  * everything goes into one untitled section, and roles follow the panel type, with the
  * first chart as the main story.
  */
-export function upgradeDashboardConfig(raw: DashboardConfig | null | undefined): DashboardConfig & { schemaVersion: 2; sections: DashboardSection[] } {
+export function upgradeDashboardConfig(raw: DashboardConfig | null | undefined): DashboardConfig & { schemaVersion: 2; sections: DashboardSection[]; filters: DashboardFilter[] } {
   const panels = [...(raw?.panels ?? [])];
   const sections = raw?.sections?.length ? raw.sections : [{ id: 'main', title: '' }];
   const known = new Set(sections.map((s) => s.id));
@@ -107,5 +111,5 @@ export function upgradeDashboardConfig(raw: DashboardConfig | null | undefined):
     if (role === 'story') storyTaken.add(section);
     return { ...p, section, role };
   });
-  return { schemaVersion: 2, sections, panels: upgraded };
+  return { schemaVersion: 2, sections, panels: upgraded, filters: raw?.filters ?? [] };
 }

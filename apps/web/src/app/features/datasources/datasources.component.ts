@@ -8,6 +8,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SourceFormComponent } from './source-form.component';
 import { SourcePreviewComponent } from './source-preview.component';
@@ -92,7 +93,7 @@ interface RowNote {
 
       <input #replaceInput type="file" accept=".xlsx" hidden (change)="replaced($event)" />
 
-      <pvx-source-form (saved)="load()" />
+      <pvx-source-form [initial]="addKind" (saved)="load()" />
     </div>
   `,
   styles: [`
@@ -118,6 +119,8 @@ interface RowNote {
 export class DatasourcesComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslateService);
+  /** ?add=excel or ?add=postgres opens the form on that type (first-run wizard). */
+  readonly addKind = inject(ActivatedRoute).snapshot.queryParamMap.get('add');
 
   readonly sources = signal<DatasourceItem[]>([]);
   readonly notes = signal<Record<string, RowNote>>({});

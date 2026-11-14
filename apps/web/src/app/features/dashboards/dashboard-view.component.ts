@@ -6,12 +6,13 @@
  */
 
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
-  DASHBOARD_COLUMNS, type DashboardConfig, type DashboardPanel, type DashboardSection, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
-  type PanelVizType, defaultRole, upgradeDashboardConfig,
+  DASHBOARD_COLUMNS, type DashboardConfig, type DashboardFilter, type DashboardPanel, type DashboardSection, type FilterValues, MAX_PANELS,
+  MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES, type PanelVizType, defaultRole, effectiveFilterValues, filterValuesFromParams, upgradeDashboardConfig,
 } from '@paarvix/shared';
 import { CompactType, DisplayGrid, Gridster, type GridsterConfig, GridsterItem, type GridsterItemConfig, GridType } from 'angular-gridster2';
 import { AuthService } from '../../core/services/auth.service';
@@ -22,6 +23,10 @@ import { QueriesApiService, type SavedQuery } from '../queries/queries-api.servi
 import { PanelComponent } from './panel.component';
 import { AppBarService } from '../../core/services/app-bar.service';
 import { DashboardCanvasComponent } from './viewer/dashboard-canvas.component';
+import { FilterBarComponent, type OptionsLoader } from './filters/filter-bar.component';
+import { FilterEditorComponent } from './filters/filter-editor.component';
+import { filterParams } from './filters/filter-text';
+import { SharePanelComponent } from './share/share-panel.component';
 
 /** Gridster keeps its own position fields; the panel rides along. */
 type GridItem = GridsterItemConfig & { panel: DashboardPanel };
@@ -33,7 +38,10 @@ const newId = () => `p${Math.random().toString(36).slice(2, 10)}`;
   selector: 'pvx-dashboard-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, TranslatePipe, IconComponent, PanelComponent, Gridster, GridsterItem, DashboardCanvasComponent],
+  imports: [
+    FormsModule, RouterLink, TranslatePipe, IconComponent, PanelComponent, Gridster, GridsterItem, DashboardCanvasComponent,
+    FilterBarComponent, FilterEditorComponent, SharePanelComponent,
+  ],
   templateUrl: './dashboard-view.component.html',
   styleUrl: './dashboard-view.component.scss',
 })
@@ -99,6 +107,35 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   });
   readonly panels = computed(() => this.dashboard()?.config?.panels ?? []);
   readonly selectedItem = computed(() => this.items().find((i) => i.panel.id === this.selected()) ?? null);
+
+  // ---------- filters ----------
+  private readonly query = toSignal(this.route.queryParamMap);
+  readonly filters = computed<DashboardFilter[]>(() => upgradeDashboardConfig(this.dashboard()?.config).filters);
+  /** What the address says. Absent filters fall back to their defaults in filterValues. */
+  readonly givenFilters = computed<FilterValues>(() => {
+    const q = this.query();
+    return q ? filterValuesFromParams((k) => q.getAll(k), this.filters()) : {};
+  });
+  readonly filterValues = computed(() => effectiveFilterValues(this.filters(), this.givenFilters()));
+  readonly tvParams = computed(() => {
+    const p = filterParams(this.filters(), this.givenFilters());
+    return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null));
+  });
+  readonly loadOptions: OptionsLoader = (filterId, parents) => this.api.filterOptions(this.dashboard()!.id, filterId, this.asRole(), parents);
+  readonly editFilters = signal<DashboardFilter[]>([]);
+  readonly showFilterEditor = signal(false);
+  readonly showShare = signal(false);
+
+  /** Filter changes go into the address, so a filtered view can be bookmarked, shared or put on a TV. */
+  setFilters(patch: FilterValues) {
+    const merged = { ...this.givenFilters(), ...patch };
+    this.router.navigate([], { queryParams: filterParams(this.filters(), merged), queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  resetFilters() {
+    const cleared = Object.fromEntries(this.filters().map((f) => [`f.${f.id}`, null]));
+    this.router.navigate([], { queryParams: cleared, queryParamsHandling: 'merge', replaceUrl: true });
+  }
 
   readonly gridOptions: GridsterConfig = {
     gridType: GridType.VerticalFixed,
@@ -173,6 +210,8 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     const cfg = upgradeDashboardConfig(d.config);
     this.sections.set(cfg.sections.map((s) => ({ ...s })));
     this.items.set(cfg.panels.map((p) => ({ x: p.x, y: p.y, cols: p.w, rows: p.h, panel: { ...p, viz: { ...p.viz } } })));
+    this.editFilters.set(cfg.filters.map((f) => ({ ...f })));
+    this.showShare.set(false);
     this.selected.set(null);
     this.editing.set(true);
     this.queries.saved().subscribe({
@@ -181,7 +220,7 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
         if (addQueryId) {
           const found = q.find((x) => x.id === addQueryId);
           if (found) this.addPanel(found.id, found.name);
-          this.router.navigate([], { queryParams: {}, replaceUrl: true });
+          this.router.navigate([], { queryParams: { addQuery: null }, queryParamsHandling: 'merge', replaceUrl: true });
         }
       },
       error: () => undefined,
@@ -267,6 +306,7 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
       schemaVersion: 2,
       sections: this.sections().map((s) => ({ id: s.id, title: s.title.trim() })),
       panels: this.items().map((i) => ({ ...i.panel, x: i.x, y: i.y, w: i.cols, h: i.rows })),
+      filters: this.editFilters(),
     };
     this.saving.set(true);
     this.api.save(d.id, { title: this.title.trim(), description: this.description.trim(), config, roleIds: [...this.roleIds], version: d.version }).subscribe({

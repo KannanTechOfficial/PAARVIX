@@ -44,6 +44,7 @@ model User {
   datasources  Datasource[]
   queries      Query[]
   sessions     Session[]
+  shareLinks   ShareLink[]
 
   @@map("users")
 }
@@ -68,6 +69,7 @@ model Role {
   datasources DatasourceAccess[]
   dashboards  DashboardRole[]
   rowRules    RowRule[]
+  shareLinks  ShareLink[]
 
   @@map("roles")
 }
@@ -101,6 +103,7 @@ model Dashboard {
   viewers     DashboardRole[]
   homeOfRoles Role[]   @relation("RoleHome")
   homeOfUsers User[]   @relation("UserHome")
+  shareLinks  ShareLink[]
 
   @@map("dashboards")
 }
@@ -257,4 +260,36 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// A link that opens one dashboard read-only without signing in. Queries run as the creator, or as roleId.
+/// Row rules for that scope still apply. The link stops working when revoked, expired, or its creator is deactivated.
+model ShareLink {
+  id             String    @id @default(cuid())
+  dashboardId    String    @map("dashboard_id")
+  /// SHA-256 of the token. The token itself is shown once and never stored.
+  tokenHash      String    @unique @map("token_hash")
+  tokenStart     String    @map("token_start")
+  label          String    @default("")
+  /// creator or role
+  scope          String    @default("creator")
+  roleId         String?   @map("role_id")
+  /// Argon2id hash. Null means no password.
+  passwordHash   String?   @map("password_hash")
+  expiresAt      DateTime? @map("expires_at")
+  revokedAt      DateTime? @map("revoked_at")
+  /// Origins allowed to show the link in an iframe. Empty means it may not be embedded.
+  allowedDomains String[]  @default([]) @map("allowed_domains")
+  /// Raised when the password changes, so unlocked viewers must enter the new one.
+  passwordVersion Int      @default(0) @map("password_version")
+  createdBy      String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  lastUsedAt     DateTime? @map("last_used_at")
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  creator   User      @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  role      Role?     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@index([dashboardId])
+  @@map("share_links")
 }

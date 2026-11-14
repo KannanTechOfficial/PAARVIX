@@ -7,7 +7,8 @@
 
 import { ChangeDetectionStrategy, Component, OnChanges, computed, inject, input, output, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import type { DashboardPanel, PanelRole } from '@paarvix/shared';
+import type { DashboardPanel, FilterValues, PanelRole } from '@paarvix/shared';
+import type { ShareAccess } from '../../../core/services/share-api.service';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
@@ -43,6 +44,10 @@ export class ViewerPanelComponent implements OnChanges {
   readonly layout = input<ViewerLayout>('desktop');
   readonly asRole = input<string | null>(null);
   readonly refreshKey = input(0);
+  /** Dashboard filter values in force. The server turns them into bound parameters. */
+  readonly filters = input<FilterValues>({});
+  /** Set on a share page: data comes through the link. */
+  readonly share = input<ShareAccess | null>(null);
   /** Phone: a detail table opens full screen in a sheet. */
   readonly openDetail = output<{ panel: DashboardPanel; data: PanelData }>();
   readonly loaded = output<PanelData>();
@@ -65,14 +70,14 @@ export class ViewerPanelComponent implements OnChanges {
 
   ngOnChanges() {
     const p = this.panel();
-    const key = `${this.dashboardId()}|${p.id}|${p.queryId}|${this.asRole()}|${this.refreshKey()}`;
+    const key = `${this.dashboardId()}|${p.id}|${p.queryId}|${this.asRole()}|${this.refreshKey()}|${JSON.stringify(this.filters())}|${this.share()?.key ?? ''}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.sub?.unsubscribe();
     if (p.viz.type === 'text' || !p.queryId) return;
     this.loading.set(!this.result());
     this.error.set('');
-    this.sub = this.data.load(this.dashboardId(), p.id, this.asRole()).subscribe({
+    this.sub = this.data.load(this.dashboardId(), p.id, this.asRole(), this.filters(), this.share()).subscribe({
       next: (r) => {
         this.result.set(r);
         this.loading.set(false);

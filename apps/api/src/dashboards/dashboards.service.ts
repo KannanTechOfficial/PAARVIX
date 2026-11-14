@@ -9,8 +9,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomBytes } from 'node:crypto';
 import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardPanel, type DashboardSection, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
-  type QuerySpec, emptyDashboardConfig, upgradeDashboardConfig,
+  type DashboardFilter, type FilterValues, MAX_FILTER_OPTIONS, type QuerySpec, emptyDashboardConfig, upgradeDashboardConfig,
 } from '@paarvix/shared';
+import { applyFiltersToSpec, bindSqlFilters, cleanFilterConfig, cleanFilterValues } from './filters';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
@@ -167,18 +168,19 @@ export class DashboardsService {
       }
       panels.push(panel);
     }
-    const queryIds = [...new Set(panels.map((p) => p.queryId).filter((q): q is string => !!q))];
+    const filters = cleanFilterConfig(c.filters);
+    const queryIds = [...new Set([...panels.map((p) => p.queryId), ...filters.map((f) => f.optionsQueryId)].filter((q): q is string => !!q))];
     const queries = await this.prisma.query.findMany({ where: { id: { in: queryIds } } });
     for (const qid of queryIds) {
       const q = queries.find((x) => x.id === qid);
       // A panel may only use your own queries or shared ones on sources you may use, never someone's private query.
       if (!q || (q.createdBy !== user.id && q.visibility !== 'shared' && !user.isSuperAdmin)) {
-        throw new BadRequestException('A panel uses a saved query you cannot use');
+        throw new BadRequestException('A panel or filter uses a saved query you cannot use');
       }
       await this.datasources.assertCanUse(q.datasourceId, user);
     }
     // Stored at the current version: missing roles and sections are filled in the same way the viewer does.
-    return upgradeDashboardConfig({ schemaVersion: 2, sections, panels });
+    return upgradeDashboardConfig({ schemaVersion: 2, sections, panels, filters });
   }
 
   async create(input: DashboardInput, user: AuthUser) {
@@ -240,24 +242,71 @@ export class DashboardsService {
   }
 
   /**
-   * Runs one panel's saved query. The viewer sends only the dashboard and panel ids; the server finds
-   * the query itself. So a viewer needs no access to the data source, and cannot run anything else.
+   * Runs one panel's saved query. The viewer sends only the dashboard and panel ids and the filter values;
+   * the server finds the query itself. So a viewer needs no access to the data source, and cannot run anything else.
    */
-  async panelData(id: string, panelId: string, caller: AuthUser, asRoleId?: string, asUserId?: string) {
+  async panelData(id: string, panelId: string, caller: AuthUser, asRoleId?: string, asUserId?: string, rawFilters?: unknown) {
     const user = await this.actAs(caller, asUserId);
     const role = this.previewRole(caller, asRoleId);
     const d = await this.load(id);
     if (!d || isTemplate(d) || !this.visible(d, user, role)) throw new NotFoundException('Dashboard not found');
-    const panel = (d.config as unknown as DashboardConfig).panels?.find((p) => p.id === panelId);
-    if (!panel?.queryId) throw new NotFoundException('Panel not found');
-    const q = await this.prisma.query.findUnique({ where: { id: panel.queryId } });
-    if (!q) throw new NotFoundException('The saved query behind this panel was deleted');
+    return this.runPanel(d.config, panelId, user, rawFilters);
+  }
 
-    const ctx = toSecurityContext(user);
+  /** Choices for a query-driven dropdown, narrowed by the filters it depends on. Row rules apply as for panels. */
+  async filterOptions(id: string, filterId: string, caller: AuthUser, asRoleId?: string, asUserId?: string, rawFilters?: unknown) {
+    const user = await this.actAs(caller, asUserId);
+    const role = this.previewRole(caller, asRoleId);
+    const d = await this.load(id);
+    if (!d || isTemplate(d) || !this.visible(d, user, role)) throw new NotFoundException('Dashboard not found');
+    return this.runFilterOptions(d.config, filterId, user, rawFilters);
+  }
+
+  /** Also used by share links: the caller has already decided who `user` is and that the dashboard may be seen. */
+  async runPanel(rawConfig: unknown, panelId: string, user: AuthUser, rawFilters?: unknown) {
+    const cfg = upgradeDashboardConfig(rawConfig as DashboardConfig);
+    const panel = cfg.panels.find((p) => p.id === panelId);
+    if (!panel?.queryId) throw new NotFoundException('Panel not found');
+    const values = cleanFilterValues(rawFilters, cfg.filters);
     const started = Date.now();
-    const result = q.kind === 'sql'
-      ? await this.datasources.query(q.datasourceId, q.sql ?? '', [], ctx)
-      : await this.datasources.data(q.datasourceId, q.querySpec as unknown as QuerySpec, ctx);
+    const result = await this.runSaved(panel.queryId, user, cfg.filters, values);
     return { ...result, durationMs: Date.now() - started, ranAt: new Date().toISOString() };
+  }
+
+  async runFilterOptions(rawConfig: unknown, filterId: string, user: AuthUser, rawFilters?: unknown) {
+    const cfg = upgradeDashboardConfig(rawConfig as DashboardConfig);
+    const filter = cfg.filters.find((f) => f.id === filterId);
+    if (!filter) throw new NotFoundException('Filter not found');
+    if (!filter.optionsQueryId) return { options: filter.options ?? [] };
+    // Only the parents' values narrow the choices; the filter's own value and unrelated ones do not.
+    const parents = cfg.filters.filter((f) => filter.dependsOn?.includes(f.id));
+    const values = cleanFilterValues(rawFilters, parents);
+    const result = await this.runSaved(filter.optionsQueryId, user, parents, values);
+    const first = result.fields[0];
+    const seen = new Set<string>();
+    for (const row of result.rows) {
+      const v = row[first];
+      if (v === null || v === undefined || v === '') continue;
+      seen.add(v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
+      if (seen.size >= MAX_FILTER_OPTIONS) break;
+    }
+    return { options: [...seen] };
+  }
+
+  /** Every value reaches the database as a bound parameter, and row rules are added by the data source service. */
+  private async runSaved(queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues) {
+    const q = await this.prisma.query.findUnique({ where: { id: queryId }, include: { datasource: { select: { type: true } } } });
+    if (!q) throw new NotFoundException('The saved query behind this panel was deleted');
+    const ctx = toSecurityContext(user);
+    if (q.kind === 'sql') {
+      const bound = bindSqlFilters(q.sql ?? '', filters, values, q.datasource.type === 'mysql' ? 'mysql' : 'postgres');
+      return this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
+    }
+    let spec = q.querySpec as unknown as QuerySpec;
+    if (filters.some((f) => f.column && values[f.id]?.length)) {
+      const table = (await this.datasources.schema(q.datasourceId, ctx)).find((t) => t.name === spec.table);
+      spec = applyFiltersToSpec(spec, filters, values, table?.columns.map((c) => c.name) ?? []);
+    }
+    return this.datasources.data(q.datasourceId, spec, ctx);
   }
 }

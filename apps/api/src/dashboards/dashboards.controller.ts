@@ -34,9 +34,19 @@ export class DashboardsController {
   @RequirePermissions('dashboards:read')
   panelData(
     @Param('id') id: string, @Param('panelId') panelId: string, @CurrentUser() user: AuthUser,
-    @Query('asRole') asRole?: string, @Query('asUser') asUser?: string,
+    @Query('asRole') asRole?: string, @Query('asUser') asUser?: string, @Body() body?: { filters?: unknown },
   ) {
-    return this.dashboardsService.panelData(id, panelId, user, asRole || undefined, asUser || undefined);
+    return this.dashboardsService.panelData(id, panelId, user, asRole || undefined, asUser || undefined, body?.filters);
+  }
+
+  @Post(':id/filters/:filterId/options')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('dashboards:read')
+  filterOptions(
+    @Param('id') id: string, @Param('filterId') filterId: string, @CurrentUser() user: AuthUser,
+    @Query('asRole') asRole?: string, @Query('asUser') asUser?: string, @Body() body?: { filters?: unknown },
+  ) {
+    return this.dashboardsService.filterOptions(id, filterId, user, asRole || undefined, asUser || undefined, body?.filters);
   }
 
   @Post()

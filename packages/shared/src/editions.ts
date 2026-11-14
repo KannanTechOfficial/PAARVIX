@@ -35,6 +35,9 @@ export const FEATURES = {
   'datasources.access': { edition: 'community', label: 'Per-data-source access by role', built: true },
   'theme.custom': { edition: 'community', label: 'Your logo, colours and organisation name', built: true },
   'rows.rules': { edition: 'community', label: 'Row rules: each person sees only their own rows', built: true },
+  'dashboards.filters': { edition: 'community', label: 'Dashboard filters: date ranges, dropdowns, cascading', built: true },
+  'dashboards.share': { edition: 'community', label: 'Share links: public, password, expiring, embed on allowed sites', built: true },
+  'onboarding.wizard': { edition: 'community', label: 'First-run wizard with a sample College dashboard', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

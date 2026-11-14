@@ -29,6 +29,8 @@
       <div class="actions">
         @if (editing()) {
           <button type="button" class="pvx-btn" (click)="addPanel()"><pvx-icon name="plus" [size]="18" />{{ 'dashboards.addPanel' | translate }}</button>
+          <button type="button" class="pvx-btn" [class.primary]="showFilterEditor()" (click)="showFilterEditor.set(!showFilterEditor())" [attr.aria-expanded]="showFilterEditor()">
+            <pvx-icon name="filter" [size]="18" />{{ 'filters.title' | translate }}</button>
           <button type="button" class="pvx-btn" [class.primary]="showSettings()" (click)="showSettings.set(!showSettings())">
             <pvx-icon name="access" [size]="18" />{{ 'dashboards.whoCanView' | translate }}</button>
           <button type="button" class="pvx-btn ghost" (click)="cancelEdit()">{{ 'common.cancel' | translate }}</button>
@@ -50,7 +52,11 @@
           }
           <button type="button" class="pvx-btn icon-only" (click)="refresh()" [attr.aria-label]="'dashboards.refresh' | translate" [attr.title]="'dashboards.refresh' | translate">
             <pvx-icon name="refresh" [size]="18" /></button>
-          <a class="pvx-btn icon-only tv" [routerLink]="['/tv', d.id]" [attr.aria-label]="'dashboards.tv' | translate" [attr.title]="'dashboards.tv' | translate">
+          @if (d.canEdit && !asRole()) {
+            <button type="button" class="pvx-btn icon-only" [class.primary]="showShare()" (click)="showShare.set(!showShare())" [attr.aria-expanded]="showShare()"
+              [attr.aria-label]="'share.title' | translate" [attr.title]="'share.title' | translate"><pvx-icon name="share" [size]="18" /></button>
+          }
+          <a class="pvx-btn icon-only tv" [routerLink]="['/tv', d.id]" [queryParams]="tvParams()" [attr.aria-label]="'dashboards.tv' | translate" [attr.title]="'dashboards.tv' | translate">
             <pvx-icon name="tv" [size]="18" /></a>
           @if (d.canEdit && !asRole()) {
             <button type="button" class="pvx-btn primary" (click)="startEdit()">{{ 'dashboards.edit' | translate }}</button>
@@ -60,6 +66,9 @@
     </header>
 
     @if (editing()) {
+      @if (showFilterEditor()) {
+        <pvx-filter-editor [(filters)]="editFilters" [queries]="savedQueries()" />
+      }
       @if (showSettings()) {
         <section class="pvx-panel settings">
           <label class="pvx-field"><span>{{ 'dashboards.description' | translate }}</span>
@@ -177,6 +186,12 @@
         }
       </div>
     } @else {
+      @if (showShare() && d.canEdit) {
+        <pvx-share-panel [dashboardId]="d.id" [title]="d.title" [roles]="roles()" (closed)="showShare.set(false)" />
+      }
+      @if (filters().length) {
+        <pvx-filter-bar [filters]="filters()" [values]="filterValues()" [loader]="loadOptions" (changed)="setFilters($event)" (reset)="resetFilters()" />
+      }
       @if (panels().length === 0) {
         <div class="pvx-empty">
           <p>{{ 'dashboards.emptyView' | translate }}</p>
@@ -184,7 +199,7 @@
         </div>
       } @else {
         <!-- Composed for the screen it is on: see dashboard-canvas. -->
-        <pvx-dashboard-canvas [dashboardId]="d.id" [config]="d.config" [asRole]="asRole()" [refreshKey]="refreshKey()" (refresh)="refresh()" />
+        <pvx-dashboard-canvas [dashboardId]="d.id" [config]="d.config" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filterValues()" (refresh)="refresh()" />
       }
     }
   } @else if (!error()) {

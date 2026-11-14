@@ -22,6 +22,8 @@ const withToken = (req: HttpRequest<unknown>, token: string | null) =>
  */
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
+  // Share links are opened without signing in: no token, and a 401 there means "needs its password".
+  if (req.url.startsWith('/api/public/')) return next(req);
   if (AUTH_ROUTES.some((r) => req.url.startsWith(r))) return next(req);
 
   return next(withToken(req, auth.token)).pipe(

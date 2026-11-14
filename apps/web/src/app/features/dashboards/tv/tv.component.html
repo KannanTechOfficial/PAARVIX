@@ -11,6 +11,7 @@
       <h1>{{ dashboard()?.title }}</h1>
     </div>
     @if (screen()?.title) { <p class="section">{{ screen()!.title }}</p> }
+    @if (filterLine()) { <p class="filters">{{ filterLine() }}</p> }
     <div class="meta">
       <span class="clock pvx-num">{{ clock() }}</span>
       @if (dataTime()) { <span class="data-time pvx-num">{{ 'dashboards.tvUpdated' | translate: { time: dataTime() } }}</span> }
@@ -29,19 +30,19 @@
         @if (s.headlines.length) {
           <div class="headlines" [style.--n]="s.headlines.length">
             @for (p of s.headlines; track p.id) {
-              <pvx-viewer-panel [dashboardId]="d.id" [panel]="p" layout="wall" [refreshKey]="refreshKey()" (loaded)="onLoaded($event)" />
+              <pvx-viewer-panel [dashboardId]="d.id" [panel]="p" layout="wall" [refreshKey]="refreshKey()" [filters]="filterValues()" (loaded)="onLoaded($event)" />
             }
           </div>
         }
         @if (s.charts.length) {
           <div class="charts" [style.--n]="s.charts.length">
             @for (p of s.charts; track p.id) {
-              <pvx-viewer-panel [dashboardId]="d.id" [panel]="p" layout="wall" [refreshKey]="refreshKey()" (loaded)="onLoaded($event)" />
+              <pvx-viewer-panel [dashboardId]="d.id" [panel]="p" layout="wall" [refreshKey]="refreshKey()" [filters]="filterValues()" (loaded)="onLoaded($event)" />
             }
           </div>
         } @else if (s.detail) {
           <div class="charts">
-            <pvx-viewer-panel [dashboardId]="d.id" [panel]="s.detail" layout="wall" [refreshKey]="refreshKey()" (loaded)="onLoaded($event)" />
+            <pvx-viewer-panel [dashboardId]="d.id" [panel]="s.detail" layout="wall" [refreshKey]="refreshKey()" [filters]="filterValues()" (loaded)="onLoaded($event)" />
           </div>
         }
       </main>

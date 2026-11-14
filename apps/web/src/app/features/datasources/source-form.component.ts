@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { ChangeDetectionStrategy, Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -126,7 +126,15 @@ const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
     progress { width: 100%; accent-color: var(--pvx-primary); }
   `],
 })
-export class SourceFormComponent {
+export class SourceFormComponent implements OnInit {
+  /** Opens on this source type, e.g. from the first-run wizard. */
+  readonly initial = input<string | null>(null);
+
+  ngOnInit() {
+    const k = this.initial();
+    if (k && (KINDS as readonly string[]).includes(k)) this.choose(k as Kind);
+  }
+
   private readonly http = inject(HttpClient);
   private readonly i18n = inject(TranslateService);
   private readonly fb = inject(NonNullableFormBuilder);
