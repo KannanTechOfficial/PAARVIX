@@ -29,6 +29,7 @@
     "@ngx-translate/http-loader": "^18.1.0",
     "angular-gridster2": "^22.0.0",
     "echarts": "^6.1.0",
+    "exceljs": "^4.4.0",
     "monaco-editor": "^0.57.0",
     "ngx-echarts": "^22.0.0",
     "rxjs": "~7.8.0",

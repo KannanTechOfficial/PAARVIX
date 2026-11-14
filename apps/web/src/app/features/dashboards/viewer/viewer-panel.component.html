@@ -4,7 +4,61 @@
   Licensed under the GNU Affero General Public License v3.0. See LICENSE.
   Commercial licenses: support@kannantech.com
 -->
-@switch (role()) {
+<ng-template #exportMenu>
+  @if (result()?.rows?.length && layout() !== 'wall') {
+    <div class="export" (keydown)="onMenuKey($event)">
+      <button type="button" class="toggle" (click)="menuOpen.set(!menuOpen())" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
+        [attr.aria-label]="'dashboards.export.button' | translate: { title: panel().title }" [attr.title]="'dashboards.export.title' | translate">
+        <pvx-icon name="down" [size]="16" />
+      </button>
+      @if (menuOpen()) {
+        <div class="menu" role="menu" [attr.aria-label]="'dashboards.export.title' | translate">
+          @if (canPng()) { <button type="button" role="menuitem" (click)="exportPng()">{{ 'dashboards.export.png' | translate }}</button> }
+          <button type="button" role="menuitem" (click)="exportCsv()">{{ 'dashboards.export.csv' | translate }}</button>
+          <button type="button" role="menuitem" (click)="exportXlsx()" [disabled]="exporting()">
+            {{ (exporting() ? 'dashboards.export.working' : 'dashboards.export.xlsx') | translate }}</button>
+          <p class="menu-note">{{ 'dashboards.export.note' | translate }}</p>
+        </div>
+      }
+    </div>
+  }
+</ng-template>
+
+<ng-template #dataTable let-rows="rows">
+  <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="'dashboards.tableOf' | translate: { title: panel().title }">
+    <table>
+      <caption class="pvx-sr-only">{{ panel().title }}</caption>
+      <thead><tr>@for (f of result()!.fields; track f) { <th scope="col">{{ f }}</th> }</tr></thead>
+      <tbody>
+        @for (row of rows; track $index) {
+          <tr>@for (f of result()!.fields; track f) { <td [class.num]="isNum(row[f])" [style.color]="cellColour(f, row[f])">{{ cell(row[f]) }}</td> }</tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>
+
+@switch (mode()) {
+  @case ('image') {
+    @if (panel().title) { <h3 class="title media-title">{{ panel().title }}</h3> }
+    @if (imageSrc(); as src) {
+      <img class="image" [class.cover]="panel().viz.fit === 'cover'" [src]="src" [alt]="panel().viz.alt || ''" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+    } @else {
+      <p class="muted">{{ 'dashboards.image.missing' | translate }}</p>
+    }
+  }
+
+  @case ('iframe') {
+    @if (panel().title) { <h3 class="title media-title">{{ panel().title }}</h3> }
+    @if (frameSrc(); as src) {
+      <iframe class="frame" [src]="src" [title]="panel().title || ('dashboards.viz.iframe' | translate)"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"
+        loading="lazy" allow="fullscreen"></iframe>
+    } @else if (embedsLoaded()) {
+      <p class="muted" role="note">{{ 'dashboards.iframe.blocked' | translate }}</p>
+    }
+  }
+
   @case ('note') {
     @if (panel().title) { <h3 class="title">{{ panel().title }}</h3> }
     <p class="note">{{ panel().viz.text }}</p>
@@ -17,7 +71,7 @@
     } @else if (error()) {
       <p class="err" role="alert">{{ error() }}</p>
     } @else if (headline(); as h) {
-      <p class="value pvx-num" [attr.title]="h.exact" [attr.aria-label]="h.exact">{{ displayValue() }}</p>
+      <p class="value pvx-num" [attr.title]="h.exact" [attr.aria-label]="h.exact" [style.color]="h.colour">{{ displayValue() }}</p>
       @if (h.delta !== null) {
         <p class="delta pvx-num">
           <span class="pill" [class]="'pill tone-' + h.tone"><pvx-icon [name]="h.delta > 0 ? 'up' : h.delta < 0 ? 'down' : 'flat'" [size]="13" />{{ h.deltaText }}</span>
@@ -39,6 +93,7 @@
     <header class="head">
       <h3 class="title">{{ panel().title }}</h3>
       @if (result(); as r) { <span class="count pvx-num">{{ 'dashboards.rowCount' | translate: { count: r.rows.length } }}</span> }
+      <ng-container *ngTemplateOutlet="exportMenu" />
     </header>
     @if (loading()) {
       <div class="skel-table" aria-busy="true"><span></span><span></span><span></span><span></span></div>
@@ -48,16 +103,7 @@
       @if (!r.rows.length) {
         <p class="muted">{{ 'dashboards.noRows' | translate }}</p>
       } @else {
-        <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="panel().title">
-          <table>
-            <thead><tr>@for (f of r.fields; track f) { <th scope="col">{{ f }}</th> }</tr></thead>
-            <tbody>
-              @for (row of previewRows(); track $index) {
-                <tr>@for (f of r.fields; track f) { <td [class.num]="isNum(row[f])">{{ cell(row[f]) }}</td> }</tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <ng-container *ngTemplateOutlet="dataTable; context: { rows: previewRows() }" />
         @if (r.rows.length > previewRows().length) {
           <button type="button" class="more" (click)="openDetail.emit({ panel: panel(), data: r })">
             {{ 'dashboards.seeAll' | translate: { count: r.rows.length } }}
@@ -67,7 +113,7 @@
     }
   }
 
-  @default {
+  @case ('chart') {
     <!-- story and supporting charts -->
     <header class="head">
       <h3 class="title">{{ panel().title }}</h3>
@@ -77,6 +123,7 @@
           <pvx-icon [name]="asTable() ? 'chart' : 'table'" [size]="16" />
         </button>
       }
+      <ng-container *ngTemplateOutlet="exportMenu" />
     </header>
     @if (loading()) {
       <div class="skel skel-chart" aria-busy="true"></div>
@@ -86,19 +133,11 @@
       @if (!r.rows.length) {
         <p class="muted">{{ 'dashboards.noRows' | translate }}</p>
       } @else if (asTable()) {
-        <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="panel().title">
-          <table>
-            <thead><tr>@for (f of r.fields; track f) { <th scope="col">{{ f }}</th> }</tr></thead>
-            <tbody>
-              @for (row of r.rows.slice(0, 200); track $index) {
-                <tr>@for (f of r.fields; track f) { <td [class.num]="isNum(row[f])">{{ cell(row[f]) }}</td> }</tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <ng-container *ngTemplateOutlet="dataTable; context: { rows: r.rows.slice(0, 200) }" />
       } @else {
         @if (tooMany()) { <p class="hint" role="note">{{ 'dashboards.tooManyLabels' | translate: { count: r.rows.length } }}</p> }
-        <div echarts class="chart" [options]="chart()" [autoResize]="true" role="img" [attr.aria-label]="panel().title"></div>
+        <div echarts class="chart" [class.gauge]="chartKind() === 'gauge'" [options]="chart()" [autoResize]="true" (chartInit)="onChartInit($event)"
+          role="img" [attr.aria-label]="summary()"></div>
       }
     }
   }

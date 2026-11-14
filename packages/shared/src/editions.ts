@@ -35,6 +35,8 @@ export const FEATURES = {
   'datasources.access': { edition: 'community', label: 'Per-data-source access by role', built: true },
   'theme.custom': { edition: 'community', label: 'Your logo, colours and organisation name', built: true },
   'rows.rules': { edition: 'community', label: 'Row rules: each person sees only their own rows', built: true },
+  'panels.export': { edition: 'community', label: 'Download panels as PNG, CSV and Excel, and a dashboard as a picture', built: true },
+  'panels.embed': { edition: 'community', label: 'Image panels, and web pages from sites the admin allows', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

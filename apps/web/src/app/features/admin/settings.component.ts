@@ -11,6 +11,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AdminApiService, type AppSettings, type OrgSettings, type ThemeTokens, errorText } from '../../core/services/admin-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { EmbedsService } from '../../core/services/embeds.service';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -101,6 +102,18 @@ function contrastWithWhite(hex: string): number {
             </div>
           }
         </form>
+
+        <form class="pvx-panel section" (ngSubmit)="saveEmbeds()">
+          <h2>{{ 'admin.settings.embeds' | translate }}</h2>
+          <p class="hint">{{ 'admin.settings.embedsHint' | translate }}</p>
+          <label class="pvx-field"><span>{{ 'admin.settings.embedDomains' | translate }}</span>
+            <textarea class="pvx-input mono-plain" name="embedDomains" rows="4" [(ngModel)]="embedText" [disabled]="!canOrg()"
+              placeholder="analytics.example.com&#10;*.example.org" spellcheck="false" aria-describedby="embed-hint"></textarea>
+            <small id="embed-hint">{{ 'admin.settings.embedDomainsHint' | translate }}</small></label>
+          @if (canOrg()) {
+            <div class="row-actions"><button class="pvx-btn primary" type="submit" [disabled]="busy()">{{ 'common.save' | translate }}</button></div>
+          }
+        </form>
       } @else if (!error()) {
         <p class="pvx-empty">{{ 'common.loading' | translate }}</p>
       }
@@ -108,6 +121,8 @@ function contrastWithWhite(hex: string): number {
   `,
   styles: [`
     .section { padding: 20px 24px; margin-bottom: 20px; }
+    .hint { font-size: 13px; color: var(--pvx-text-muted); margin: 4px 0 12px; max-width: 70ch; }
+    .mono-plain { font-family: var(--pvx-font-code); padding: 10px 12px; min-height: 96px; resize: vertical; }
     h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
     .hint { color: var(--pvx-text-muted); font-size: 14px; margin: -8px 0 16px; max-width: 70ch; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 20px; }
@@ -152,6 +167,9 @@ export class AdminSettingsComponent implements OnInit {
   readonly lowContrast = computed(() => !this.invalid() && this.contrast() < 4.5);
 
   org: OrgSettings = { name: '', defaultLanguage: 'en' };
+  /** One domain per line (commas also work). */
+  embedText = '';
+  private readonly embeds = inject(EmbedsService);
 
   ngOnInit() {
     this.api.settings().subscribe({
@@ -162,6 +180,8 @@ export class AdminSettingsComponent implements OnInit {
 
   private take(s: AppSettings) {
     this.org = { ...s.org };
+    this.embedText = (s.embeds?.allowedDomains ?? []).join('\n');
+    this.embeds.set(s.embeds?.allowedDomains ?? []);
     this.theme.set({ ...s.theme });
     this.themeService.orgName.set(s.org.name);
     this.themeService.applyTokens(s.theme);
@@ -195,6 +215,12 @@ export class AdminSettingsComponent implements OnInit {
   saveOrg() {
     this.busy.set(true);
     this.api.saveSettings({ org: { name: this.org.name.trim(), defaultLanguage: this.org.defaultLanguage } }).subscribe(this.result(this.t.instant('admin.settings.savedOrg')));
+  }
+
+  saveEmbeds() {
+    this.busy.set(true);
+    const allowedDomains = this.embedText.split(/[\s,]+/).map((d) => d.trim()).filter(Boolean);
+    this.api.saveSettings({ embeds: { allowedDomains } }).subscribe(this.result(this.t.instant('admin.settings.savedEmbeds')));
   }
 
   saveTheme() {
