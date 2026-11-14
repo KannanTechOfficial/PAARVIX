@@ -34,6 +34,13 @@ model User {
   attributes   Json        @default("{}")
   /// Overrides the role's home dashboard for this one person.
   homeDashboardId String?  @map("home_dashboard_id")
+  /// Authenticator-app secret, encrypted with PAARVIX_ENCRYPTION_KEY. Set during enrolment, before it is confirmed.
+  totpSecret   String?     @map("totp_secret")
+  /// True once the person has confirmed a code. Sign-in then asks for a code after the password or Google.
+  totpEnabled  Boolean     @default(false) @map("totp_enabled")
+  totpEnabledAt DateTime?  @map("totp_enabled_at")
+  /// The last 30-second step a code was accepted for, so the same code cannot be used twice.
+  totpLastStep Int?        @map("totp_last_step")
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")
 
@@ -44,6 +51,7 @@ model User {
   datasources  Datasource[]
   queries      Query[]
   sessions     Session[]
+  recoveryCodes RecoveryCode[]
 
   @@map("users")
 }
@@ -257,4 +265,18 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// One-time recovery codes for two-step sign-in. Only an Argon2id hash is stored; each works once.
+model RecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
 }

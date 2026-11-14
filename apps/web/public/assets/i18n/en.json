@@ -50,7 +50,19 @@
     "welcome": "Welcome back",
     "welcomeSub": "Sign in to see your dashboards.",
     "orEmail": "or sign in with email",
-    "story": "Paarvai means vision. Paarvix gives you a clear view of your data, on your own server."
+    "story": "Paarvai means vision. Paarvix gives you a clear view of your data, on your own server.",
+    "twoStep": {
+      "title": "Enter your code",
+      "sub": "Open your authenticator app and type the 6-digit code it shows for Paarvix.",
+      "recoverySub": "Type one of the recovery codes you saved when you set up two-step sign-in. Each code works once.",
+      "codeLabel": "6-digit code",
+      "recoveryLabel": "Recovery code",
+      "verify": "Continue",
+      "useRecovery": "Lost your phone? Use a recovery code",
+      "useApp": "Use the code from your app",
+      "back": "Start again",
+      "wrong": "That code is not right. Try again."
+    }
   },
   "dashboard": {
     "create": "New dashboard",
@@ -183,7 +195,12 @@
       "attributesBad": "\"{{part}}\" should be name=value, for example reg_no=23CS001.",
       "signOutEverywhere": "Sign out everywhere",
       "signOutEverywhereHint": "Ends every session this person has, for example after a lost phone or laptop",
-      "signedOutEverywhere": "{{name}} was signed out on {{count}} device(s)."
+      "signedOutEverywhere": "{{name}} was signed out on {{count}} device(s).",
+      "twoStepOn": "Two-step",
+      "resetTwoStep": "Reset two-step sign-in",
+      "resetTwoStepHint": "For someone who lost their phone and recovery codes. They sign in with their password and set it up again.",
+      "resetTwoStepConfirm": "Turn off two-step sign-in for {{name}}? Only do this after checking it is really them asking.",
+      "twoStepReset": "Two-step sign-in was turned off for {{name}}."
     },
     "roles": {
       "title": "Roles",
@@ -320,7 +337,11 @@
       "resetTheme": "Reset to default",
       "savedOrg": "Organisation settings saved.",
       "savedTheme": "Theme applied.",
-      "resetDone": "Theme reset to the default."
+      "resetDone": "Theme reset to the default.",
+      "security": "Sign-in security",
+      "requireAdminTwoStep": "Administrators must use two-step sign-in",
+      "requireAdminTwoStepHint": "Anyone who can manage users, roles or settings must set up an authenticator app before they can use those pages. Turn it on for your own account first.",
+      "savedSecurity": "Sign-in security saved."
     },
     "rules": {
       "title": "Row rules",
@@ -568,7 +589,31 @@
       "setup": "at setup"
     },
     "unknownDevice": "Unknown browser",
-    "loadError": "Could not load your devices. Try again."
+    "loadError": "Could not load your devices. Try again.",
+    "twoStep": {
+      "title": "Two-step sign-in",
+      "on": "On",
+      "hint": "After your password, Paarvix also asks for a code from an app on your phone. Someone who learns your password still cannot sign in.",
+      "required": "Your organisation asks administrators to use two-step sign-in. Set it up here to open the admin pages again.",
+      "stepApp": "Install an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 2FAS.",
+      "stepScan": "In the app, add an account and scan this QR code.",
+      "qrAlt": "QR code to add Paarvix to your authenticator app",
+      "manual": "Cannot scan? Type this key into the app instead:",
+      "stepCode": "Type the 6-digit code the app now shows.",
+      "turnOn": "Turn on",
+      "codesIntro": "Two-step sign-in is on. Save these recovery codes somewhere safe, such as a printed page or a password manager. Each one signs you in once if you lose your phone. They are shown only now.",
+      "copy": "Copy codes",
+      "download": "Download as a file",
+      "saved": "I have saved them",
+      "codeOrRecovery": "Code from your app, or a recovery code",
+      "turnOff": "Turn off",
+      "regenerateHint": "New codes replace all your old ones. Type the code from your app to continue.",
+      "regenerate": "Get new recovery codes",
+      "codesLeft": "Recovery codes left: {{count}}",
+      "setUp": "Set up two-step sign-in",
+      "error": "Something went wrong. Try again.",
+      "fileHeading": "Paarvix recovery codes. Each code works once. Keep this file private."
+    }
   },
   "license": {
     "title": "Licence",

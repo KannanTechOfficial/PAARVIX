@@ -41,6 +41,7 @@ const PUBLIC_FIELDS = {
   homeDashboardId: true,
   attributes: true,
   createdAt: true,
+  totpEnabled: true,
   assignedRole: { select: { id: true, key: true, name: true } },
 } as const;
 

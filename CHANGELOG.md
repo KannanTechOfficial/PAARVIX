@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Two-step sign-in with an authenticator app: QR code or typed key, ten one-time recovery codes, a code asked after the password and after Google, a 15-minute pause after five wrong codes. Admins can reset it for a person; a Super Admin can require it for administrators. Community.
+- `paarvix` command line (`packages/cli`): `backup` (database and uploads in one timestamped .tar.gz with manifest and checksums, optional passphrase encryption), `restore`, `list`, `migrate`, `create-admin`, `reset-password`. See `docs/guide/admin-cli-and-security.md`.
+- Tamil: every screen text now has a plain Tamil translation. CI fails if a text is missing in Tamil. All dates show as DD-MM-YYYY.
 - Queries page: build a query step by step (columns, filters, summarise, sort, limit) or write SQL in the Monaco editor with table and column suggestions. Results show as a table with Indian number grouping and DD-MM-YYYY dates, or as a bar, line or pie chart, and download as CSV.
 - Saved queries, private by default and shareable with everyone who can use the source, and a private list of each person's last 50 runs.
 - Super Admin panel: users, roles with a role editor, per-source data access, plugins, organisation settings and a theme. The menu shows only what each person may open.

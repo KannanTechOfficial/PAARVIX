@@ -49,6 +49,13 @@ jobs:
       - name: Check editions (Community stays free, no paid code)
         run: node scripts/check-editions.mjs
 
+      - name: Check translations (every English text has Tamil)
+        run: node scripts/check-i18n.mjs
+
+      - name: Build CLI
+        working-directory: packages/cli
+        run: npm run build && node dist/index.js --help
+
       - name: Build API
         working-directory: apps/api
         run: npm run build

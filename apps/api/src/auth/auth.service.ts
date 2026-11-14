@@ -22,6 +22,14 @@ import { SUPER_ADMIN } from '@paarvix/shared';
 import { RolesService } from '../access/roles.service';
 import { LoginThrottleService } from './login-throttle.service';
 import { SessionsService, type SessionMeta, type SessionMethod } from './sessions.service';
+import { TwoFactorService } from './two-factor.service';
+import { mustEnrolTwoFactor } from './security-policy';
+
+/** The password was right, but the account has two-step sign-in: the web app asks for a code next. */
+export interface TwoStepNeeded {
+  twoFactorRequired: true;
+  challenge: string;
+}
 
 /** What a refresh token carries: who, which session, and the session's current one-time id. */
 interface RefreshPayload {
@@ -44,6 +52,7 @@ export class AuthService {
     private readonly roles: RolesService,
     private readonly throttle: LoginThrottleService,
     private readonly sessions: SessionsService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   async setup(dto: SetupDto, meta: SessionMeta = {}) {
@@ -87,8 +96,23 @@ export class AuthService {
     }
     this.throttle.recordSuccess(email, ip);
 
+    if (user.totpEnabled) {
+      return { twoFactorRequired: true, challenge: this.twoFactor.challenge(user.id, 'password') } satisfies TwoStepNeeded;
+    }
     this.logger.log(`User logged in: ${user.email}`);
     return this.issue(user.id, 'password', { ip, userAgent });
+  }
+
+  /**
+   * After a password or Google sign-in, signs in as the person once they give a code (or a recovery code).
+   * Every wrong code counts toward the per-account pause.
+   */
+  async completeTwoStep(challenge: unknown, code: unknown, meta: SessionMeta = {}) {
+    const c = this.twoFactor.readChallenge(challenge);
+    const used = await this.twoFactor.verifyCode(c.sub, code);
+    const result = await this.issue(c.sub, c.method, meta);
+    this.logger.log(`User logged in with two-step sign-in (${used}): ${result.user.email}`);
+    return { ...result, usedRecoveryCode: used === 'recovery' };
   }
 
   async isSetupRequired(): Promise<boolean> {
@@ -100,7 +124,7 @@ export class AuthService {
   async me(userId: string) {
     const user = await this.roles.resolve(userId);
     if (!user) throw new UnauthorizedException();
-    return user;
+    return { ...user, mustEnrolTwoFactor: mustEnrolTwoFactor(user) };
   }
 
   /**
@@ -111,7 +135,7 @@ export class AuthService {
     const user = await this.roles.resolve(userId);
     if (!user) throw new UnauthorizedException('Invalid credentials');
     const { sessionId, tokenId } = await this.sessions.create(user.id, method, meta);
-    return { ...this.sign(user.id, user.email, sessionId, tokenId), user };
+    return { ...this.sign(user.id, user.email, sessionId, tokenId), user: { ...user, mustEnrolTwoFactor: mustEnrolTwoFactor(user) } };
   }
 
   /**
@@ -129,7 +153,7 @@ export class AuthService {
       throw new UnauthorizedException('Please sign in again');
     }
     const next = await this.sessions.rotate(payload.sid, user.id, payload.jti, meta);
-    return { ...this.sign(user.id, user.email, payload.sid, next), user };
+    return { ...this.sign(user.id, user.email, payload.sid, next), user: { ...user, mustEnrolTwoFactor: mustEnrolTwoFactor(user) } };
   }
 
   /**

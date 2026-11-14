@@ -1,0 +1,24 @@
+{
+  "name": "@paarvix/cli",
+  "version": "0.1.0-alpha.0",
+  "description": "Paarvix command line: backup, restore, migrations and admin accounts",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "commonjs",
+  "bin": {
+    "paarvix": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "argon2": "^0.45.1",
+    "commander": "^15.1.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "typescript": "^6.0.3"
+  }
+}

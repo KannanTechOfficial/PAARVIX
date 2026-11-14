@@ -10,11 +10,15 @@ import { type CreateUserInput, type UpdateUserInput, UsersService } from './user
 import { JwtAuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard, RequirePermissions } from '../access/permissions.guard';
 import { type AuthUser, CurrentUser } from '../access/auth-user';
+import { TwoFactorService } from '../auth/two-factor.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly twoFactor: TwoFactorService,
+  ) {}
 
   @Get()
   @RequirePermissions('users:read')
@@ -57,5 +61,13 @@ export class UsersController {
   @RequirePermissions('users:write')
   revokeSessions(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.usersService.revokeSessions(id, user);
+  }
+
+  /** Turns off two-step sign-in for someone who lost their phone and recovery codes. */
+  @Post(':id/two-factor/reset')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('users:write')
+  resetTwoFactor(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.twoFactor.adminReset(id, user);
   }
 }
