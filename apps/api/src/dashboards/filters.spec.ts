@@ -6,7 +6,7 @@
  */
 
 import type { DashboardFilter } from '@paarvix/shared';
-import { applyFiltersToSpec, bindSqlFilters, cleanFilterConfig, cleanFilterValues } from './filters';
+import { applyFiltersToSpec, bindSqlFilters, cleanFilterConfig, cleanFilterValues, paramStyle } from './filters';
 
 const dept: DashboardFilter = { id: 'dept', label: 'Dept', type: 'select', multiple: true, column: 'department' };
 const when: DashboardFilter = { id: 'when', label: 'When', type: 'date', column: 'day' };
@@ -101,6 +101,11 @@ describe('bindSqlFilters', () => {
     const r = bindSqlFilters('a in ({{dept}}) and {{dept_set}} and {{when_from}} {{when_to}}', [dept, when], {}, 'mysql');
     expect(r.sql).toBe('a in (?) and ? and ? ?');
     expect(r.values).toEqual([null, false, null, null]);
+  });
+
+  it('SQLite uses ? too, and paramStyle picks the style per source type', () => {
+    expect(bindSqlFilters('a in ({{dept}})', [dept], { dept: ['x', 'y'] }, 'sqlite')).toEqual({ sql: 'a in (?, ?)', values: ['x', 'y'] });
+    expect([paramStyle('sqlite'), paramStyle('mysql'), paramStyle('postgres'), paramStyle(undefined)]).toEqual(['sqlite', 'mysql', 'postgres', 'postgres']);
   });
 
   it('a date filter used as a list binds its first day', () => {

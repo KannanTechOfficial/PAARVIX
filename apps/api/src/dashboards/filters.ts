@@ -111,6 +111,14 @@ export function applyFiltersToSpec(spec: QuerySpec, filters: DashboardFilter[], 
 
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]{0,40})\s*\}\}/g;
 
+/** How a data source writes bound parameters: $1, $2 for PostgreSQL; ? for MySQL and SQLite. */
+export type ParamStyle = 'postgres' | 'mysql' | 'sqlite';
+
+/** The parameter style for a data source type. Anything unknown gets PostgreSQL's. */
+export function paramStyle(type: string | undefined): ParamStyle {
+  return type === 'mysql' || type === 'sqlite' ? type : 'postgres';
+}
+
 /**
  * SQL queries: replaces {{name}} placeholders with bound parameters ($1 or ?). Nothing a viewer sends
  * is ever written into the SQL text. A placeholder that names no filter is refused.
@@ -119,12 +127,12 @@ const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]{0,40})\s*\}\}/g;
  *   {{id_from}} {{id_to}}  date filters: first day, and the day after the last (compare with <)
  */
 export function bindSqlFilters(
-  sql: string, filters: DashboardFilter[], values: FilterValues, dialect: 'postgres' | 'mysql', lenient = false,
+  sql: string, filters: DashboardFilter[], values: FilterValues, dialect: ParamStyle, lenient = false,
 ): { sql: string; values: unknown[] } {
   const bound: unknown[] = [];
   const bind = (v: unknown) => {
     bound.push(v);
-    return dialect === 'mysql' ? '?' : `$${bound.length}`;
+    return dialect === 'postgres' ? `$${bound.length}` : '?';
   };
   const byName = (name: string): { f: DashboardFilter; part: 'list' | 'set' | 'from' | 'to' } | null => {
     const exact = filters.find((f) => f.id === name);
