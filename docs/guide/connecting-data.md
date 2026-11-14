@@ -96,6 +96,36 @@ Then choose **PostgreSQL**, enter the details, and press **Test**.
 
 Never point a data source at Paarvix's own database.
 
+## CSV
+
+Upload a `.csv` file up to 50 MB. Paarvix detects the separator (comma, semicolon, tab or `|`), the encoding (UTF-8, UTF-16 with a byte-order mark, or Windows-1252 as saved by Excel), and whether the first row holds column names. A file without a header gets `column_1`, `column_2`, ... Types are inferred like Excel: numbers (including `1,25,000` and `₹`), dates (`31-12-2026`, `31/12/2026`, `2026-12-31`), yes/no and text. *Replace file* swaps the data in one step; a failed upload keeps the old data.
+
+## SQLite
+
+Upload a `.sqlite`, `.sqlite3` or `.db` file, or open a file already on the server. Server paths are off until an administrator lists allowed folders in `PAARVIX_SQLITE_ALLOWED_DIRS` (comma-separated absolute paths); links and `..` cannot escape them. The database is always opened read-only, each query runs in its own process and stops after 30 seconds, and results are capped at 10,000 rows. Uploaded files are kept in `PAARVIX_DATA_DIR` (a Docker volume in the compose file).
+
+## REST API and JSON
+
+A **REST API** source calls an address with GET or POST, optional headers and a JSON body, and authentication by bearer token, user name and password, or an API key in a header or the address. The secret is stored encrypted. *Rows path* is a small JSONPath (`$.data.items`, `results[*].student`); left empty, Paarvix uses the first list it finds. Pagination can follow page numbers, offsets or a next-page cursor (at most 50 pages, 100,000 rows, 10 MB per response, 50 MB in all).
+
+Paarvix never calls loopback, private, link-local (including cloud metadata at 169.254.169.254) or other non-public addresses. Every address a name resolves to is checked, the connection is made to the checked address, and redirects to another site are not followed. To reach an internal API, an administrator lists its host name or IP in `PAARVIX_REST_ALLOWED_HOSTS`.
+
+A **JSON data** source holds up to 5 MB of pasted JSON, stored encrypted. Both appear as one table named `data`, with nested objects as `a.b` columns.
+
+## Email alerts
+
+On the **Alerts** page (permission *Create email alerts on saved queries*), watch a saved query and get an email when:
+
+- a number crosses a threshold (above, below, equals),
+- a number changes by at least a percentage since the previous check, or
+- the query returns no rows.
+
+The number is the first row's value in the column you name, or the number of rows. Checks run every few minutes (at least 5) or on a cron schedule in server time (`0 9 * * 1-5` is 9:00 on weekdays). An email goes out when the alert starts firing, again only after the cooldown while it keeps firing, and once more when it is back to normal. The history keeps the newest 200 events per alert.
+
+Each alert runs as its owner, with the owner's data access and row rules, so an email never shows more than the owner can see. If the owner loses access, the alert shows a problem instead of running.
+
+The Super Admin sets the mail server on the same page (the password is stored encrypted) and can send a test email. The `SMTP_*` values in `.env` are used until settings are saved there. Alerts are checked by a timer inside the API, with no Redis; set `PAARVIX_ALERTS_SCHEDULER=off` on extra API replicas.
+
 ## Query limits
 
 To protect your systems, each query stops after 30 seconds and returns at most 10,000 rows. SQL can only be used on MySQL and PostgreSQL sources. Excel and Google Sheets sources use the no-code query path.

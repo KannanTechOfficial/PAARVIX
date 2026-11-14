@@ -5,23 +5,38 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { ChangeDetectionStrategy, Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { fileProblem, sendForm, serverMessage } from './upload.util';
+import { ACCEPT, fileProblem, sendForm, serverMessage, type UploadKind } from './upload.util';
 
-type Kind = 'excel' | 'gsheet' | 'mysql' | 'postgres';
+type Kind = 'excel' | 'csv' | 'gsheet' | 'mysql' | 'postgres' | 'sqlite' | 'rest' | 'json';
 
-const KINDS: Kind[] = ['excel', 'gsheet', 'mysql', 'postgres'];
+const KINDS: Kind[] = ['excel', 'csv', 'gsheet', 'mysql', 'postgres', 'sqlite', 'rest', 'json'];
 const REQUIRED: Record<Kind, string[]> = {
   excel: ['name'],
+  csv: ['name'],
   gsheet: ['name', 'link'],
   mysql: ['name', 'host', 'database', 'user'],
   postgres: ['name', 'host', 'database', 'user'],
+  sqlite: ['name'],
+  rest: ['name', 'url'],
+  json: ['name', 'data'],
 };
 // The server refuses anything under 15 minutes; 0 means "do not refresh by itself".
 const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
+
+/** "Name: value" lines to a header map. Returns null when a line is not in that shape. */
+function parseHeaders(text: string): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const at = line.indexOf(':');
+    if (at < 1) return null;
+    out[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+  }
+  return out;
+}
 
 /** Chooser and form for adding a source. Secrets are never pre-filled and are cleared after saving. */
 @Component({
@@ -47,9 +62,30 @@ const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
       @switch (kind()) {
         @case ('excel') {
           <label>{{ 'datasources.excelFile' | translate }}
-            <input #fileInput type="file" accept=".xlsx" (change)="pick($event)" /></label>
+            <input #fileInput type="file" [accept]="accept.excel" (change)="pick($event, 'excel')" /></label>
           <p class="hint">{{ 'datasources.excelHint' | translate }}</p>
           <p class="hint">{{ 'datasources.headerNote' | translate }}</p>
+        }
+        @case ('csv') {
+          <label>{{ 'datasources.csvFile' | translate }}
+            <input #fileInput type="file" [accept]="accept.csv" (change)="pick($event, 'csv')" /></label>
+          <p class="hint">{{ 'datasources.csvHint' | translate }}</p>
+        }
+        @case ('sqlite') {
+          <fieldset class="choice">
+            <legend>{{ 'datasources.sqliteFrom' | translate }}</legend>
+            <label class="check"><input type="radio" formControlName="sqliteMode" value="upload" /> {{ 'datasources.sqliteUpload' | translate }}</label>
+            <label class="check"><input type="radio" formControlName="sqliteMode" value="path" /> {{ 'datasources.sqlitePath' | translate }}</label>
+          </fieldset>
+          @if (sqliteMode() === 'upload') {
+            <label>{{ 'datasources.sqliteFile' | translate }}
+              <input #fileInput type="file" [accept]="accept.sqlite" (change)="pick($event, 'sqlite')" /></label>
+            <p class="hint">{{ 'datasources.sqliteHint' | translate }}</p>
+          } @else {
+            <label>{{ 'datasources.sqlitePathLabel' | translate }}
+              <input formControlName="path" autocomplete="off" spellcheck="false" class="mono" placeholder="/srv/data/college.sqlite" /></label>
+            <p class="hint">{{ 'datasources.sqlitePathHint' | translate }}</p>
+          }
         }
         @case ('gsheet') {
           <label>{{ 'datasources.sheetLink' | translate }}
@@ -65,6 +101,81 @@ const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
               }
             </select></label>
           <p class="hint">{{ 'datasources.headerNote' | translate }}</p>
+        }
+        @case ('rest') {
+          <p class="hint">{{ 'datasources.restHint' | translate }}</p>
+          <div class="pair">
+            <label>{{ 'datasources.method' | translate }}
+              <select formControlName="method"><option value="GET">GET</option><option value="POST">POST</option></select></label>
+            <label>{{ 'datasources.url' | translate }}
+              <input formControlName="url" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1/students" [attr.aria-required]="true" /></label>
+          </div>
+          <label>{{ 'datasources.headers' | translate }}
+            <textarea formControlName="headers" rows="2" autocomplete="off" spellcheck="false" placeholder="Accept-Language: en"></textarea></label>
+          @if (method() === 'POST') {
+            <label>{{ 'datasources.body' | translate }}
+              <textarea formControlName="body" rows="3" autocomplete="off" spellcheck="false" placeholder='{ "term": "2026" }'></textarea></label>
+          }
+          <label>{{ 'datasources.rowsPath' | translate }}
+            <input formControlName="rowsPath" autocomplete="off" spellcheck="false" class="mono" placeholder="$.data.items" /></label>
+          <p class="hint">{{ 'datasources.rowsPathHint' | translate }}</p>
+
+          <label>{{ 'datasources.auth' | translate }}
+            <select formControlName="authType">
+              @for (a of authTypes; track a) { <option [value]="a">{{ 'datasources.authType.' + a | translate }}</option> }
+            </select></label>
+          @if (authType() === 'basic') {
+            <label>{{ 'datasources.authUser' | translate }}
+              <input formControlName="authUser" autocomplete="off" /></label>
+          }
+          @if (authType() === 'apikey') {
+            <div class="pair">
+              <label>{{ 'datasources.keyName' | translate }}
+                <input formControlName="keyName" autocomplete="off" spellcheck="false" placeholder="X-API-Key" /></label>
+              <label>{{ 'datasources.keyIn' | translate }}
+                <select formControlName="keyIn">
+                  <option value="header">{{ 'datasources.keyInHeader' | translate }}</option>
+                  <option value="query">{{ 'datasources.keyInQuery' | translate }}</option>
+                </select></label>
+            </div>
+          }
+          @if (authType() !== 'none') {
+            <label>{{ 'datasources.authSecret' | translate }}
+              <input formControlName="authSecret" type="password" autocomplete="new-password" /></label>
+            <p class="hint">{{ 'datasources.authSecretHint' | translate }}</p>
+          }
+
+          <label>{{ 'datasources.paging' | translate }}
+            <select formControlName="pageType">
+              @for (p of pageTypes; track p) { <option [value]="p">{{ 'datasources.pagingType.' + p | translate }}</option> }
+            </select></label>
+          @if (pageType() !== 'none') {
+            <div class="pair">
+              <label>{{ 'datasources.pageParam' | translate }}
+                <input formControlName="pageParam" autocomplete="off" spellcheck="false" /></label>
+              <label>{{ 'datasources.maxPages' | translate }}
+                <input formControlName="maxPages" type="number" inputmode="numeric" min="1" max="50" /></label>
+            </div>
+            @if (pageType() === 'cursor') {
+              <label>{{ 'datasources.cursorPath' | translate }}
+                <input formControlName="cursorPath" autocomplete="off" spellcheck="false" class="mono" placeholder="$.next" /></label>
+            } @else {
+              <div class="pair">
+                <label>{{ 'datasources.sizeParam' | translate }}
+                  <input formControlName="sizeParam" autocomplete="off" spellcheck="false" placeholder="limit" /></label>
+                <label>{{ 'datasources.pageSize' | translate }}
+                  <input formControlName="pageSize" type="number" inputmode="numeric" min="1" /></label>
+              </div>
+            }
+          }
+        }
+        @case ('json') {
+          <label>{{ 'datasources.jsonData' | translate }}
+            <textarea formControlName="data" rows="8" autocomplete="off" spellcheck="false" [attr.aria-required]="true" placeholder='[{ "department": "CSE", "students": 120 }]'></textarea></label>
+          <p class="hint">{{ 'datasources.jsonHint' | translate }}</p>
+          <label>{{ 'datasources.rowsPath' | translate }}
+            <input formControlName="rowsPath" autocomplete="off" spellcheck="false" class="mono" placeholder="$.data.items" /></label>
+          <p class="hint">{{ 'datasources.rowsPathHint' | translate }}</p>
         }
         @default {
           <p class="hint">{{ 'datasources.readOnlyUser' | translate }}</p>
@@ -124,6 +235,12 @@ const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(12, 18, 32, 0.15); }
     button:disabled { opacity: 0.6; cursor: wait; }
     progress { width: 100%; accent-color: var(--pvx-primary); }
+    .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+    @media (max-width: 520px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+    .mono, textarea { font-family: var(--pvx-font-code); }
+    .choice { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+    .choice legend { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .check input[type='radio'] { width: 18px; height: 18px; accent-color: var(--pvx-primary); }
   `],
 })
 export class SourceFormComponent {
@@ -134,6 +251,9 @@ export class SourceFormComponent {
   readonly saved = output<void>();
   readonly kinds = KINDS;
   readonly syncChoices = SYNC_CHOICES;
+  readonly accept = ACCEPT;
+  readonly authTypes = ['none', 'bearer', 'basic', 'apikey'] as const;
+  readonly pageTypes = ['none', 'page', 'offset', 'cursor'] as const;
 
   readonly kind = signal<Kind>('excel');
   readonly busy = signal(false);
@@ -153,17 +273,52 @@ export class SourceFormComponent {
     user: [''],
     password: [''],
     ssl: [false],
+    sqliteMode: ['upload' as 'upload' | 'path'],
+    path: [''],
+    url: [''],
+    method: ['GET' as 'GET' | 'POST'],
+    headers: [''],
+    body: [''],
+    rowsPath: [''],
+    authType: ['none' as (typeof this.authTypes)[number]],
+    authUser: [''],
+    authSecret: [''],
+    keyName: ['X-API-Key'],
+    keyIn: ['header' as 'header' | 'query'],
+    pageType: ['none' as (typeof this.pageTypes)[number]],
+    pageParam: [''],
+    sizeParam: [''],
+    pageSize: [100 as number | null],
+    maxPages: [10 as number | null],
+    cursorPath: [''],
+    data: [''],
   });
 
+  // Signals of the choices that show or hide fields, so the template reads no form state directly.
+  private readonly values = signal(this.form.getRawValue());
+  readonly sqliteMode = computed(() => this.values().sqliteMode);
+  readonly method = computed(() => this.values().method);
+  readonly authType = computed(() => this.values().authType);
+  readonly pageType = computed(() => this.values().pageType);
+
   constructor() {
+    this.form.valueChanges.subscribe(() => this.values.set(this.form.getRawValue()));
     this.choose('excel');
+  }
+
+  private needsFile(): UploadKind | null {
+    const k = this.kind();
+    if (k === 'excel' || k === 'csv') return k;
+    return k === 'sqlite' && this.sqliteMode() === 'upload' ? 'sqlite' : null;
   }
 
   choose(k: Kind) {
     this.kind.set(k);
     this.error.set('');
+    this.file = null;
     this.form.controls.password.reset();
     this.form.controls.serviceAccount.reset();
+    this.form.controls.authSecret.reset();
     if (k === 'mysql' || k === 'postgres') this.form.controls.port.setValue(k === 'mysql' ? 3306 : 5432);
     for (const [key, ctl] of Object.entries(this.form.controls)) {
       // Replace, not add: rules left from another source type must never block this one.
@@ -172,42 +327,76 @@ export class SourceFormComponent {
     }
   }
 
-  pick(ev: Event) {
+  pick(ev: Event, kind: UploadKind) {
     const f = (ev.target as HTMLInputElement).files?.[0] ?? null;
-    const problem = f ? fileProblem(f) : null;
+    const problem = f ? fileProblem(f, kind) : null;
     this.file = problem ? null : f;
     this.error.set(problem ? this.i18n.instant(problem) : '');
     if (problem) (ev.target as HTMLInputElement).value = '';
   }
 
+  /** The config sent for a source that is not an upload. Null when a field cannot be read. */
+  private config(k: Kind, v: ReturnType<typeof this.form.getRawValue>): Record<string, unknown> | null {
+    switch (k) {
+      case 'gsheet':
+        return {
+          link: v.link.trim(),
+          ...(v.serviceAccount.trim() && { serviceAccount: v.serviceAccount.trim() }),
+          ...(v.syncMinutes > 0 && { syncMinutes: v.syncMinutes }),
+        };
+      case 'sqlite':
+        return { path: v.path.trim() };
+      case 'json':
+        return { data: v.data, rowsPath: v.rowsPath.trim() };
+      case 'rest': {
+        const headers = parseHeaders(v.headers);
+        if (!headers) return null;
+        return {
+          url: v.url.trim(),
+          method: v.method,
+          headers,
+          ...(v.method === 'POST' && v.body.trim() && { body: v.body.trim() }),
+          rowsPath: v.rowsPath.trim(),
+          auth: { type: v.authType, username: v.authUser, keyName: v.keyName.trim(), keyIn: v.keyIn },
+          ...(v.authType !== 'none' && { authSecret: v.authSecret }),
+          pagination: {
+            type: v.pageType,
+            param: v.pageParam.trim(),
+            sizeParam: v.sizeParam.trim(),
+            size: v.pageSize ?? undefined,
+            maxPages: v.maxPages ?? undefined,
+            cursorPath: v.cursorPath.trim(),
+          },
+        };
+      }
+      default:
+        return { host: v.host, port: v.port ?? undefined, database: v.database, user: v.user, password: v.password, ssl: v.ssl };
+    }
+  }
+
   submit() {
     this.error.set('');
     const k = this.kind();
-    if (this.form.invalid || (k === 'excel' && !this.file)) {
+    const upload = this.needsFile();
+    if (this.form.invalid || (upload && !this.file)) {
       this.form.markAllAsTouched();
-      this.error.set(this.i18n.instant(k === 'excel' && !this.file ? 'datasources.errNoFile' : 'datasources.errRequired'));
+      this.error.set(this.i18n.instant(upload && !this.file ? 'datasources.errNoFile' : 'datasources.errRequired'));
       return;
     }
     const v = this.form.getRawValue();
-    this.busy.set(true);
     let request;
-    if (k === 'excel') {
+    if (upload) {
       const body = new FormData();
       body.append('name', v.name);
       body.append('file', this.file as File);
       this.progress.set(0);
       request = sendForm(this.http, '/api/datasources/upload', body, (p) => this.progress.set(p));
     } else {
-      const config =
-        k === 'gsheet'
-          ? {
-              link: v.link.trim(),
-              ...(v.serviceAccount.trim() && { serviceAccount: v.serviceAccount.trim() }),
-              ...(v.syncMinutes > 0 && { syncMinutes: v.syncMinutes }),
-            }
-          : { host: v.host, port: v.port ?? undefined, database: v.database, user: v.user, password: v.password, ssl: v.ssl };
+      const config = this.config(k, v);
+      if (!config) return this.error.set(this.i18n.instant('datasources.errHeaders'));
       request = this.http.post('/api/datasources', { name: v.name, type: k, config });
     }
+    this.busy.set(true);
     request.subscribe({
       next: () => {
         this.busy.set(false);
@@ -215,7 +404,7 @@ export class SourceFormComponent {
         this.file = null;
         const input = this.fileInput();
         if (input) input.nativeElement.value = '';
-        this.form.reset(); // clears password and key too
+        this.form.reset(); // clears passwords, keys and pasted data too
         this.choose(k);
         this.saved.emit();
       },

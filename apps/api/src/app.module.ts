@@ -21,6 +21,7 @@ import { CollegeModule } from './college/college.module';
 import { TemplatesModule } from './templates/templates.module';
 import { AccessModule } from './access/access.module';
 import { QueriesModule } from './queries/queries.module';
+import { AlertsModule } from './alerts/alerts.module';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { QueriesModule } from './queries/queries.module';
     CollegeModule,
     TemplatesModule,
     QueriesModule,
+    AlertsModule,
   ],
 })
 export class AppModule {

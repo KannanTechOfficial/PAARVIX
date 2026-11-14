@@ -8,7 +8,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ColumnSchema, Filter, QueryResult, QuerySpec, SecurityContext, TableSchema } from '@paarvix/shared';
 
-export type Dialect = 'postgres' | 'mysql';
+export type Dialect = 'postgres' | 'mysql' | 'sqlite';
 
 /** Row cap and time limit shared by every connector. Queries fetch one row past the cap to detect truncation. */
 export const MAX_ROWS = 10000;
@@ -66,7 +66,7 @@ export function compileQuery(
   const values: unknown[] = [];
   const bind = (v: unknown) => {
     values.push(v);
-    return dialect === 'mysql' ? '?' : `$${values.length}`;
+    return dialect === 'postgres' ? `$${values.length}` : '?';
   };
   const col = (name: string): ColumnSchema => {
     const c = table.columns.find((x) => x.name === name);
@@ -133,7 +133,9 @@ function condition(f: Filter, ref: (n: string) => string, bind: (v: unknown) => 
   }
   if (f.op === 'contains') {
     const escaped = String(scalar(f.value)).replace(/[\\%_]/g, '\\$&');
-    return `${c} ${dialect === 'postgres' ? 'ILIKE' : 'LIKE'} ${bind(`%${escaped}%`)}`;
+    // SQLite has no default escape character for LIKE, so it is named.
+    const escape = dialect === 'sqlite' ? " ESCAPE '\\'" : '';
+    return `${c} ${dialect === 'postgres' ? 'ILIKE' : 'LIKE'} ${bind(`%${escaped}%`)}${escape}`;
   }
   const op = COMPARE.get(f.op);
   if (!op) throw new BadRequestException(`unknown filter: ${String(f.op).slice(0, 64)}`);

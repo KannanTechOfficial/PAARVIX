@@ -11,13 +11,13 @@ import { HttpClient } from '@angular/common/http';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SourceFormComponent } from './source-form.component';
 import { SourcePreviewComponent } from './source-preview.component';
-import { fileProblem, sendForm, serverMessage } from './upload.util';
+import { ACCEPT, fileProblem, sendForm, serverMessage, type UploadKind } from './upload.util';
 
 interface DatasourceItem {
   id: string;
   name: string;
   type: string;
-  config: { host?: string; database?: string; lastSyncAt?: string; lastSyncError?: string; syncMinutes?: number };
+  config: { host?: string; database?: string; lastSyncAt?: string; lastSyncError?: string; syncMinutes?: number; mode?: string; path?: string; url?: string };
 }
 
 interface RowNote {
@@ -45,6 +45,8 @@ interface RowNote {
                 <span class="pvx-badge">{{ 'datasources.type.' + ds.type | translate }}</span>
                 <strong>{{ ds.name }}</strong>
                 @if (ds.config.host) { <small> · {{ ds.config.host }}/{{ ds.config.database }}</small> }
+                @if (ds.config.url) { <small> · {{ ds.config.url }}</small> }
+                @if (ds.config.path) { <small> · {{ ds.config.path }}</small> }
               </span>
               <span class="pvx-actions">
                 <button type="button" (click)="toggle(ds.id)" [attr.aria-expanded]="openId() === ds.id" [attr.aria-label]="('datasources.viewData' | translate) + ': ' + ds.name">
@@ -53,8 +55,8 @@ interface RowNote {
                 @if (ds.type === 'gsheet') {
                   <button type="button" (click)="sync(ds.id)" [disabled]="busyId() === ds.id" [attr.aria-label]="('datasources.sync' | translate) + ': ' + ds.name">{{ 'datasources.sync' | translate }}</button>
                 }
-                @if (ds.type === 'excel') {
-                  <button type="button" (click)="replace(ds.id)" [disabled]="busyId() === ds.id" [attr.aria-label]="('datasources.replaceFile' | translate) + ': ' + ds.name">{{ 'datasources.replaceFile' | translate }}</button>
+                @if (uploadKindOf(ds); as kind) {
+                  <button type="button" (click)="replace(ds.id, kind)" [disabled]="busyId() === ds.id" [attr.aria-label]="('datasources.replaceFile' | translate) + ': ' + ds.name">{{ 'datasources.replaceFile' | translate }}</button>
                 } @else {
                   <button type="button" (click)="test(ds.id)" [attr.aria-label]="('datasources.test' | translate) + ': ' + ds.name">{{ 'datasources.test' | translate }}</button>
                 }
@@ -90,7 +92,7 @@ interface RowNote {
         }
       </div>
 
-      <input #replaceInput type="file" accept=".xlsx" hidden (change)="replaced($event)" />
+      <input #replaceInput type="file" hidden (change)="replaced($event)" />
 
       <pvx-source-form (saved)="load()" />
     </div>
@@ -127,6 +129,7 @@ export class DatasourcesComponent implements OnInit {
   readonly progress = signal(0);
   readonly loadError = signal('');
   private replaceTarget: string | null = null;
+  private replaceKind: UploadKind = 'excel';
   private readonly replaceInput = viewChild.required<ElementRef<HTMLInputElement>>('replaceInput');
 
   ngOnInit() {
@@ -166,7 +169,15 @@ export class DatasourcesComponent implements OnInit {
     });
   }
 
-  replace(id: string) {
+  /** Sources whose data came from an uploaded file, so a new file can replace it. */
+  uploadKindOf(ds: DatasourceItem): UploadKind | null {
+    if (ds.type === 'excel' || ds.type === 'csv') return ds.type;
+    return ds.type === 'sqlite' && ds.config.mode === 'upload' ? 'sqlite' : null;
+  }
+
+  replace(id: string, kind: UploadKind) {
+    this.replaceKind = kind;
+    this.replaceInput().nativeElement.accept = ACCEPT[kind]; // set now: the picker opens before the next render
     this.replaceTarget = id;
     this.replaceInput().nativeElement.click();
   }
@@ -177,7 +188,7 @@ export class DatasourcesComponent implements OnInit {
     const file = input.files?.[0];
     input.value = '';
     if (!id || !file) return;
-    const problem = fileProblem(file);
+    const problem = fileProblem(file, this.replaceKind);
     if (problem) return this.note(id, this.i18n.instant(problem), true);
     const body = new FormData();
     body.append('file', file);

@@ -8,7 +8,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Parser } from 'node-sql-parser';
 
-export type SqlDialect = 'postgres' | 'mysql';
+export type SqlDialect = 'postgres' | 'mysql' | 'sqlite';
 
 const parser = new Parser();
 const MAX_SQL_LENGTH = 100_000;
@@ -41,7 +41,7 @@ export function assertReadOnlySql(sql: string, dialect: SqlDialect = 'postgres')
 
   // The MySQL connector also serves MariaDB, so MariaDB's grammar is tried when MySQL's cannot read the text.
   // Each attempt is a full parse; text neither grammar can read is still refused.
-  const grammars = dialect === 'mysql' ? ['MySQL', 'MariaDB'] : ['PostgresQL'];
+  const grammars = dialect === 'mysql' ? ['MySQL', 'MariaDB'] : dialect === 'sqlite' ? ['Sqlite'] : ['PostgresQL'];
   let ast: unknown;
   let lastError: unknown;
   for (const database of grammars) {

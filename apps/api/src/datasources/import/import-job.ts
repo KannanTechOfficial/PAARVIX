@@ -9,7 +9,13 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import type { ColumnSchema, ColumnType, TableSchema } from '@paarvix/shared';
 import { ColumnTracker, normalise } from './infer';
-import { extendHeader, readHeader, readWorkbook, type Limits } from './workbook';
+import { readCsv } from './csv';
+import { extendHeader, readHeader, readWorkbook as readXlsx, type Limits, type SheetRows } from './workbook';
+
+/** A .csv is read as one sheet; anything else must be an .xlsx. */
+function readWorkbook(path: string, limits?: Partial<Limits>, workRoot?: string): AsyncGenerator<SheetRows> {
+  return path.toLowerCase().endsWith('.csv') ? readCsv(path, limits) : readXlsx(path, limits, workRoot);
+}
 
 export const SCHEMA = 'paarvix_data';
 /** Generated names only. Anything else never reaches SQL. */

@@ -29,8 +29,8 @@ function gsheetConfig(raw: unknown): Record<string, unknown> {
   return out;
 }
 
-/** Spreadsheet sources (uploaded Excel, Google Sheets). Their rows live in paarvix_data, so there is no host config and no raw SQL. */
-export function importedConnector(store: TableStore, type: 'excel' | 'gsheet'): Connector {
+/** Spreadsheet sources (uploaded Excel or CSV, Google Sheets). Their rows live in paarvix_data, so there is no host config and no raw SQL. */
+export function importedConnector(store: TableStore, type: 'excel' | 'gsheet' | 'csv'): Connector {
   return {
     type,
     capabilities: { supportsRawSql: false, supportsWrite: false },
@@ -39,6 +39,7 @@ export function importedConnector(store: TableStore, type: 'excel' | 'gsheet'): 
     validateConfig(raw: unknown) {
       // Excel sources are created by uploading a file.
       if (type === 'excel') throw new BadRequestException('Create an Excel source by uploading a file');
+      if (type === 'csv') throw new BadRequestException('Create a CSV source by uploading a file');
       return gsheetConfig(raw);
     },
 

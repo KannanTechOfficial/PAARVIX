@@ -24,7 +24,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { DatasourcesService } from './datasources.service';
+import { DatasourcesService, type UploadType } from './datasources.service';
 import { SheetSyncService } from './sheet-sync.service';
 import { type AuthUser, CurrentUser, toSecurityContext } from '../access/auth-user';
 import { PermissionsGuard, RequirePermissions } from '../access/permissions.guard';
@@ -34,18 +34,29 @@ import type { QuerySpec } from '@paarvix/shared';
 import { JwtAuthGuard } from '../auth/auth.guard';
 
 const TOO_BIG = 'File is larger than 50 MB';
+const PICK_FILE = 'Please upload an .xlsx, .csv or SQLite (.sqlite, .db) file';
+const EXAMPLE: Record<UploadType, string> = { excel: 'an .xlsx', csv: 'a .csv', sqlite: 'an SQLite (.sqlite, .db)' };
+
+function uploadType(filename: string): UploadType | null {
+  const f = filename.toLowerCase();
+  if (f.endsWith('.xlsx')) return 'excel';
+  if (f.endsWith('.csv')) return 'csv';
+  if (/\.(sqlite3?|db)$/.test(f)) return 'sqlite';
+  return null;
+}
+
 const MAX_NAME = 100;
 
 /**
  * Saves the multipart file to a private temp directory for the duration of `use`.
  * `name` must be sent before the file in the form, because the file is streamed and never buffered.
  */
-async function withUpload<T>(req: FastifyRequest, needsName: boolean, use: (path: string, name: string) => Promise<T>): Promise<T> {
+async function withUpload<T>(req: FastifyRequest, needsName: boolean, use: (path: string, name: string, type: UploadType) => Promise<T>, only?: UploadType): Promise<T> {
   let part;
   try {
     part = await (req as any).file();
   } catch {
-    throw new BadRequestException('Please upload an .xlsx file');
+    throw new BadRequestException(PICK_FILE);
   }
   if (!part) throw new BadRequestException('Please choose a file');
   try {
@@ -54,11 +65,12 @@ async function withUpload<T>(req: FastifyRequest, needsName: boolean, use: (path
     if (needsName && (!name || name.length > MAX_NAME)) {
       throw new BadRequestException(name ? `Name must be ${MAX_NAME} characters or fewer` : 'Name is required');
     }
-    if (!String(part.filename).toLowerCase().endsWith('.xlsx')) throw new BadRequestException('Please upload an .xlsx file');
+    const type = uploadType(String(part.filename));
+    if (!type || (only && type !== only)) throw new BadRequestException(only ? `Please upload ${EXAMPLE[only]} file` : PICK_FILE);
 
     const dir = await mkdtemp(join(tmpdir(), 'paarvix-upload-'));
     try {
-      const path = join(dir, `${randomUUID()}.xlsx`);
+      const path = join(dir, `${randomUUID()}.${type === 'excel' ? 'xlsx' : type}`); // the import reads the type from the extension
       try {
         await pipeline(part.file, createWriteStream(path));
       } catch (e) {
@@ -66,7 +78,7 @@ async function withUpload<T>(req: FastifyRequest, needsName: boolean, use: (path
         throw new BadRequestException('Could not read this file');
       }
       if (part.file.truncated) throw new BadRequestException(TOO_BIG);
-      return await use(path, name);
+      return await use(path, name, type);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -141,14 +153,14 @@ export class DatasourcesController {
   @Post('upload')
   @RequirePermissions('datasources:write')
   upload(@Req() req: FastifyRequest, @CurrentUser() user: AuthUser) {
-    return withUpload(req, true, (path, name) => this.datasourcesService.createFromUpload(name, path, user.id));
+    return withUpload(req, true, (path, name, type) => this.datasourcesService.createFromUpload(name, path, user.id, type));
   }
 
   @Post(':id/upload')
   @RequirePermissions('datasources:write')
   async replaceUpload(@Param('id') id: string, @Req() req: FastifyRequest) {
-    await this.datasourcesService.uploadTarget(id);
-    return withUpload(req, false, (path) => this.datasourcesService.replaceUpload(id, path));
+    const target = await this.datasourcesService.uploadTarget(id);
+    return withUpload(req, false, (path) => this.datasourcesService.replaceUpload(id, path), target.type);
   }
 
   @Post(':id/sync')

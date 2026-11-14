@@ -43,6 +43,17 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4200}
       # nginx in the web container sets the visitor address; only the Docker network is believed.
       TRUSTED_PROXIES: 172.16.0.0/12
+      # Uploaded SQLite files. Server paths and private API addresses stay off unless listed.
+      PAARVIX_DATA_DIR: /data
+      PAARVIX_SQLITE_ALLOWED_DIRS: ${PAARVIX_SQLITE_ALLOWED_DIRS:-}
+      PAARVIX_REST_ALLOWED_HOSTS: ${PAARVIX_REST_ALLOWED_HOSTS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - paarvix_data:/data
     # Only this machine can reach the API directly; everyone else goes through the web container.
     ports:
       - "127.0.0.1:3000:3000"
@@ -60,4 +71,5 @@ services:
 
 volumes:
   postgres_data:
+  paarvix_data:
 

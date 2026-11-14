@@ -86,6 +86,11 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'alerts',
+        canActivate: [permissionGuard('alerts:write')],
+        loadComponent: () => import('./features/alerts/alerts.component').then((m) => m.AlertsComponent),
+      },
+      {
         path: 'templates',
         canActivate: [permissionGuard('templates:apply')],
         loadComponent: () =>

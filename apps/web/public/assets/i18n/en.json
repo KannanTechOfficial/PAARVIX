@@ -22,7 +22,8 @@
     "light": "Light mode",
     "dark": "Dark mode",
     "openMenu": "Open menu",
-    "license": "Licence"
+    "license": "Licence",
+    "alerts": "Alerts"
   },
   "auth": {
     "login": "Login",
@@ -95,7 +96,11 @@
       "excel": "Excel file",
       "gsheet": "Google Sheet",
       "mysql": "MySQL / MariaDB",
-      "postgres": "PostgreSQL"
+      "postgres": "PostgreSQL",
+      "csv": "CSV file",
+      "sqlite": "SQLite",
+      "rest": "REST API",
+      "json": "JSON data"
     },
     "excelFile": "Excel file (.xlsx)",
     "excelHint": "Only .xlsx files up to 50 MB are accepted.",
@@ -112,7 +117,7 @@
     "uploading": "Uploading",
     "errNotXlsx": "Please choose an Excel file ending in .xlsx.",
     "errTooBig": "This file is larger than 50 MB. Please remove unused sheets or rows and try again.",
-    "errNoFile": "Please choose an Excel file first.",
+    "errNoFile": "Please choose a file first.",
     "errRequired": "Please fill in all the required fields.",
     "errSave": "Could not save this data source.",
     "errTest": "The connection test failed.",
@@ -141,7 +146,53 @@
     },
     "firstRows": "First 50 rows",
     "noRows": "This table has no rows.",
-    "onlyFirst": "Only the first rows are shown."
+    "onlyFirst": "Only the first rows are shown.",
+    "csvFile": "CSV file (.csv)",
+    "csvHint": "Up to 50 MB. Paarvix finds the separator (comma, semicolon, tab or |), the text encoding, and whether the first row holds column names. Dates like 31-12-2026 are understood.",
+    "sqliteFrom": "Where is the database?",
+    "sqliteUpload": "Upload a file",
+    "sqlitePath": "A file on the server",
+    "sqliteFile": "SQLite database file (.sqlite, .db)",
+    "sqliteHint": "Up to 50 MB. Paarvix opens it read-only and never changes it.",
+    "sqlitePathLabel": "Full path on the server",
+    "sqlitePathHint": "Only files in folders an administrator allows (PAARVIX_SQLITE_ALLOWED_DIRS) can be opened.",
+    "url": "Address (URL)",
+    "method": "Method",
+    "headers": "Extra headers (optional, one per line: Name: value)",
+    "body": "Request body (JSON)",
+    "rowsPath": "Rows path (optional)",
+    "rowsPathHint": "Where the list of rows is in the response, for example $.data.items. Leave empty to find the first list automatically.",
+    "auth": "Authentication",
+    "authType": {
+      "none": "None",
+      "bearer": "Bearer token",
+      "basic": "User name and password",
+      "apikey": "API key"
+    },
+    "authUser": "User name",
+    "authSecret": "Token, password or key",
+    "authSecretHint": "Stored encrypted and never shown again.",
+    "keyName": "Key name",
+    "keyIn": "Send the key as",
+    "keyInHeader": "A header",
+    "keyInQuery": "Part of the address",
+    "paging": "Pages",
+    "pagingType": {
+      "none": "One request",
+      "page": "Page numbers",
+      "offset": "Offset",
+      "cursor": "Next-page cursor"
+    },
+    "pageParam": "Page parameter",
+    "sizeParam": "Page size parameter (optional)",
+    "pageSize": "Rows per page",
+    "maxPages": "At most this many pages",
+    "cursorPath": "Where the next cursor is, for example $.next",
+    "restHint": "Paarvix never calls addresses on private or local networks unless an administrator allows them (PAARVIX_REST_ALLOWED_HOSTS). The data is fetched each time it is used.",
+    "jsonData": "JSON data",
+    "jsonHint": "Paste up to 5 MB of JSON. It is stored encrypted.",
+    "errWrongFile": "Please choose an .xlsx, .csv or SQLite (.sqlite, .db) file.",
+    "errHeaders": "Write each header on its own line as Name: value."
   },
   "admin": {
     "actions": "Actions",
@@ -239,7 +290,8 @@
       "settings:write": "Change organisation settings",
       "theme:write": "Change the theme",
       "plugins:read": "See installed connectors and plugins",
-      "queries:write": "Save and share queries"
+      "queries:write": "Save and share queries",
+      "alerts:write": "Create email alerts on saved queries"
     },
     "access": {
       "title": "Data access",
@@ -320,7 +372,26 @@
       "resetTheme": "Reset to default",
       "savedOrg": "Organisation settings saved.",
       "savedTheme": "Theme applied.",
-      "resetDone": "Theme reset to the default."
+      "resetDone": "Theme reset to the default.",
+      "smtp": {
+        "title": "Email (SMTP)",
+        "hint": "Paarvix sends alerts through this mail server. The password is stored encrypted and never shown again.",
+        "host": "Mail server host",
+        "port": "Port",
+        "secure": "Use TLS from the start (usually port 465)",
+        "user": "User name",
+        "password": "Password",
+        "passwordSet": "A password is saved. Leave this empty to keep it.",
+        "clearPassword": "Remove the saved password",
+        "from": "Send from",
+        "save": "Save email settings",
+        "saved": "Email settings saved.",
+        "testTo": "Send a test to",
+        "test": "Send test email",
+        "testSent": "Test email sent. Check the inbox.",
+        "fromEnv": "Using the SMTP settings from the server's .env file. Saving here replaces them.",
+        "notSet": "Email is not set up yet, so alerts cannot be sent."
+      }
     },
     "rules": {
       "title": "Row rules",
@@ -606,5 +677,74 @@
     "coming": "Coming",
     "needs": "Needs a licence",
     "contact": "For Pro or Enterprise, write to"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "subtitle": "Get an email when a saved query crosses a line, changes sharply, or returns nothing.",
+    "add": "New alert",
+    "edit": "Edit alert",
+    "name": "Name",
+    "query": "Saved query",
+    "chooseQuery": "Choose a saved query",
+    "noQueries": "Save a query on the Queries page first, then come back to watch it.",
+    "condition": "Fire when",
+    "conditions": {
+      "threshold": "A number crosses a threshold",
+      "change": "A number changes by a percentage",
+      "nodata": "The query returns no rows"
+    },
+    "column": "Column to check (optional)",
+    "columnHint": "The first row's value in this column is checked. Leave empty to check the number of rows.",
+    "operator": "The number",
+    "operators": {
+      "gt": "is above",
+      "lt": "is below",
+      "eq": "equals"
+    },
+    "threshold": "Threshold",
+    "changePercent": "Change of at least (%)",
+    "schedule": "Check",
+    "scheduleKinds": {
+      "interval": "Every few minutes",
+      "cron": "On a schedule (cron)"
+    },
+    "interval": "Every (minutes, at least 5)",
+    "cron": "Schedule",
+    "cronHint": "Five parts: minute hour day month weekday, in server time. 0 9 * * 1-5 means 9:00 on weekdays.",
+    "recipients": "Send to",
+    "recipientsHint": "Email addresses, separated by commas. At most 20.",
+    "cooldown": "Wait before emailing again (minutes)",
+    "cooldownHint": "While the alert keeps firing, another email goes out only after this long. A \"back to normal\" email is sent when it clears.",
+    "enabled": "On",
+    "save": "Save alert",
+    "cancel": "Cancel",
+    "runNow": "Check now",
+    "remove": "Remove",
+    "empty": "No alerts yet.",
+    "state": {
+      "ok": "Normal",
+      "firing": "Firing",
+      "error": "Problem"
+    },
+    "lastRun": "Last checked",
+    "never": "Not checked yet",
+    "nextRun": "Next check",
+    "value": "Value",
+    "owner": "Owner",
+    "ownerNote": "Each alert runs with its owner’s access and row rules, so an email never shows more than the owner can see.",
+    "history": "History",
+    "historyEmpty": "Nothing has happened yet.",
+    "status": {
+      "fired": "Fired",
+      "renotified": "Emailed again",
+      "resolved": "Back to normal",
+      "error": "Problem"
+    },
+    "sentTo": "Sent to",
+    "saved": "Alert saved.",
+    "ran": "Checked.",
+    "errLoad": "Could not load alerts.",
+    "errSave": "Could not save this alert.",
+    "emailOff": "Email is not set up yet. Ask a Super Admin to set it up in Settings."
   }
 }
