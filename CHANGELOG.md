@@ -26,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Home dashboard per role or person, with an option to show only that dashboard and no menu.
 - Row rules: each person sees only their own rows (for example a student's own record, or an HOD's own department), enforced on the server for every dashboard, query and preview.
 - `./dev.sh` runs Paarvix on a laptop with live reload, using only Paarvix's own database container.
+- New panel types: area (stacked or not), donut, gauge with coloured threshold bands, heatmap, image (https address or upload, description required) and embedded web page. Bar charts can be grouped, stacked or horizontal; bar, line and area charts take more value columns as extra series. See `docs/guide/panels.md`.
+- Panel options for numbers (short lakh and crore, or full Indian grouping, with ₹ or other units), a colour-blind-safe palette, and thresholds that colour headline values, bars, gauges, heatmap cells, table cells and line guides.
+- Pie panels are now a full pie; the previous ring look is the new donut panel.
+- Embedded web pages only from sites an admin lists under Settings, https only, sandboxed, checked on save and again when shown.
+- Downloads per panel: PNG picture, CSV and Excel (XLSX), plus the whole dashboard as one PNG. Built in the browser from the rows the viewer was shown, so row rules always apply. The Excel library loads only when used.
+- Every chart has a table view for screen readers and a spoken one-line summary; export menus and the table toggle work from the keyboard.
+- Command palette (Ctrl/Cmd+K): open dashboards and saved queries, start a new dashboard or query, switch theme and language, go to any page you may open. Fuzzy search, arrow keys and Enter.
+- Undo and redo in the dashboard editor (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl+Y, and header buttons).
+- The interface language (English or Tamil) can be switched from the command palette and is remembered on the device; otherwise it follows the person's language.
 
 ### Editions
 

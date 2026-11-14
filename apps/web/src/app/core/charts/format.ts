@@ -63,6 +63,12 @@ export function formatDateTime(d: Date, withTime = true): string {
   return `${date}, ${p(h)}:${p(d.getMinutes())} ${d.getHours() < 12 ? 'am' : 'pm'}`;
 }
 
+/** A panel's number as its author chose: lakh/crore or full, with its unit (₹ goes first). */
+export function formatValue(v: number, opts: { numberFormat?: 'compact' | 'full'; unit?: string } = {}): string {
+  if (!Number.isFinite(v)) return '—';
+  return withUnit(opts.numberFormat === 'full' ? formatNumber(v) : formatCompact(v), opts.unit);
+}
+
 export function clockTime(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}`;

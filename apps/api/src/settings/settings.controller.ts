@@ -6,7 +6,7 @@
  */
 
 import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
-import { type OrgSettings, SettingsService, type ThemeTokens } from './settings.service';
+import { type EmbedSettings, type OrgSettings, SettingsService, type ThemeTokens } from './settings.service';
 import type { SecurityPolicy } from '../auth/security-policy';
 import { JwtAuthGuard } from '../auth/auth.guard';
 import { AnyUser, PermissionsGuard } from '../access/permissions.guard';
@@ -26,7 +26,7 @@ export class SettingsController {
   /** Each section checks its own permission: settings:write for org, theme:write for theme. */
   @Patch()
   @AnyUser()
-  update(@Body() body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecurityPolicy> }, @CurrentUser() user: AuthUser) {
+  update(@Body() body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecurityPolicy>; embeds?: Partial<EmbedSettings> }, @CurrentUser() user: AuthUser) {
     return this.settingsService.update(body, user);
   }
 

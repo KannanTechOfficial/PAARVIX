@@ -7,7 +7,7 @@
 
 import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import type { ColumnSchema, Filter, FilterOp, QuerySpec, TableSchema } from '@paarvix/shared';
@@ -156,6 +156,7 @@ export class QueriesComponent implements OnInit {
         this.sources.set(list.map(({ id, name, type }) => ({ id, name, type })));
         this.sourcesLoaded.set(true);
         if (list.length === 1) this.pickSource(list[0].id);
+        this.openFromLink();
       },
       error: (e) => {
         this.sourcesLoaded.set(true);
@@ -163,10 +164,43 @@ export class QueriesComponent implements OnInit {
       },
     });
     this.loadLists();
+    // The command palette links here with ?open=<query id> or ?new=1.
+    this.route.queryParamMap.subscribe((q) => {
+      this.linkOpen = q.get('open');
+      this.linkNew = q.get('new') === '1';
+      this.openFromLink();
+    });
+  }
+
+  private readonly route = inject(ActivatedRoute);
+  private linkOpen: string | null = null;
+  private linkNew = false;
+
+  /** Acts on a link once the sources and saved queries it needs have arrived. */
+  private openFromLink() {
+    if (!this.sourcesLoaded()) return;
+    if (this.linkNew) {
+      this.linkNew = false;
+      this.newQuery();
+    } else if (this.linkOpen) {
+      const q = this.saved().find((x) => x.id === this.linkOpen);
+      if (!q) return;
+      this.linkOpen = null;
+      this.openSaved(q);
+    } else {
+      return;
+    }
+    this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
   }
 
   private loadLists() {
-    this.api.saved().subscribe({ next: (s) => this.saved.set(s), error: () => undefined });
+    this.api.saved().subscribe({
+      next: (s) => {
+        this.saved.set(s);
+        this.openFromLink();
+      },
+      error: () => undefined,
+    });
     this.api.history().subscribe({ next: (h) => this.history.set(h), error: () => undefined });
   }
 

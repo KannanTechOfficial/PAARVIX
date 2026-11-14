@@ -81,7 +81,8 @@
     "loading": "Loading...",
     "error": "Something went wrong",
     "success": "Success",
-    "confirm": "Are you sure?"
+    "confirm": "Are you sure?",
+    "required": "Required"
   },
   "templates": {
     "apply": "Apply template",
@@ -341,7 +342,12 @@
       "security": "Sign-in security",
       "requireAdminTwoStep": "Administrators must use two-step sign-in",
       "requireAdminTwoStepHint": "Anyone who can manage users, roles or settings must set up an authenticator app before they can use those pages. Turn it on for your own account first.",
-      "savedSecurity": "Sign-in security saved."
+      "savedSecurity": "Sign-in security saved.",
+      "embeds": "Embedded web pages",
+      "embedsHint": "Dashboards can show pages only from these sites, over https, in a sandbox.",
+      "embedDomains": "Allowed sites",
+      "embedDomainsHint": "One per line, like analytics.example.com. Use *.example.com for every subdomain.",
+      "savedEmbeds": "Allowed sites saved."
     },
     "rules": {
       "title": "Row rules",
@@ -518,7 +524,13 @@
       "line": "Line",
       "pie": "Pie",
       "table": "Table",
-      "text": "Text"
+      "text": "Text",
+      "area": "Area",
+      "donut": "Donut",
+      "gauge": "Gauge",
+      "heatmap": "Heatmap",
+      "image": "Image",
+      "iframe": "Web page"
     },
     "untitledPanel": "Untitled panel",
     "editPanel": "Edit panel",
@@ -569,7 +581,74 @@
     "goodWhen": "A rise is",
     "goodNeutral": "Neither good nor bad",
     "goodUp": "Good news (green)",
-    "goodDown": "Bad news (red)"
+    "goodDown": "Bad news (red)",
+    "history": "Undo and redo",
+    "undo": "Undo",
+    "redo": "Redo",
+    "undoKey": "Undo (Ctrl+Z)",
+    "redoKey": "Redo (Ctrl+Shift+Z)",
+    "tableOf": "{{title}}: data table",
+    "series": "More value columns",
+    "seriesPlaceholder": "Boys, Girls",
+    "seriesHint": "Comma separated. Each becomes a series next to the value column.",
+    "stacked": "Stack the series",
+    "horizontal": "Horizontal bars",
+    "heatX": "Column for the grid's columns",
+    "heatY": "Column for the grid's rows",
+    "min": "Lowest",
+    "max": "Highest",
+    "numberFormat": "Numbers",
+    "formatCompact": "Short: 12.5 L, 2.87 Cr",
+    "formatFull": "Full: 12,50,000",
+    "palette": "Colours",
+    "paletteBrand": "Paarvix colours",
+    "paletteSafe": "Colour-blind safe",
+    "thresholds": "Thresholds",
+    "thresholdsHint": "Colour values from each number upwards. Shown on numbers, bars, gauges, heatmaps and tables.",
+    "from": "From",
+    "thresholdValue": "Threshold {{n}} value",
+    "thresholdTone": "Threshold {{n}} colour",
+    "removeThreshold": "Remove threshold {{n}}",
+    "addThreshold": "Add threshold",
+    "tone": {
+      "good": "Good (green)",
+      "warn": "Watch (amber)",
+      "bad": "Bad (red)"
+    },
+    "image": {
+      "url": "Image address",
+      "urlHint": "An https address, or upload an image below.",
+      "upload": "Upload an image",
+      "choose": "Choose image…",
+      "uploaded": "Uploaded image in use. It is stored inside this dashboard.",
+      "alt": "Description",
+      "altHint": "What the image shows, for people who cannot see it.",
+      "altRequired": "Add a description of this image before saving.",
+      "fit": "Fit",
+      "contain": "Show the whole image",
+      "cover": "Fill the panel (crops)",
+      "missing": "No image yet.",
+      "badType": "Use a PNG, JPEG, WebP or GIF image.",
+      "tooLarge": "This image is too large, even after shrinking. Use a smaller one."
+    },
+    "iframe": {
+      "url": "Page address",
+      "noUrl": "No address yet.",
+      "allowed": "Allowed sites: {{domains}}",
+      "noneAllowed": "No sites are allowed yet. An admin adds them in Settings.",
+      "manage": "Manage allowed sites",
+      "blocked": "This page is not on the list of sites your admin allows, so it is not shown."
+    },
+    "export": {
+      "button": "Download {{title}}",
+      "title": "Download",
+      "png": "Picture (PNG)",
+      "csv": "Data (CSV)",
+      "xlsx": "Excel (XLSX)",
+      "working": "Preparing…",
+      "note": "Only the rows you can see.",
+      "dashboardPng": "Download the dashboard as a picture"
+    }
   },
   "account": {
     "title": "Your account",
@@ -651,5 +730,26 @@
     "coming": "Coming",
     "needs": "Needs a licence",
     "contact": "For Pro or Enterprise, write to"
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search dashboards, queries, pages and actions",
+    "results": "Results",
+    "none": "Nothing matches",
+    "move": "move",
+    "open": "open",
+    "count": "{{count}} results",
+    "open_": "Open the command palette (Ctrl+K)",
+    "search": "Search",
+    "groupActions": "Actions",
+    "groupPages": "Pages",
+    "groupDashboards": "Dashboards",
+    "groupQueries": "Queries",
+    "newDashboard": "New dashboard",
+    "newQuery": "New query",
+    "themeDark": "Switch to dark theme",
+    "themeLight": "Switch to light theme",
+    "langEn": "Language: English",
+    "langTa": "Language: Tamil"
   }
 }

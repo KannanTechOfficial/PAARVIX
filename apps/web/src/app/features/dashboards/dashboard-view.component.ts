@@ -5,13 +5,14 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardPanel, type DashboardSection, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
-  type PanelVizType, defaultRole, upgradeDashboardConfig,
+  CHART_VIZ_TYPES, MAX_IMAGE_DATA_URL, MAX_THRESHOLDS, type PanelThreshold, type PanelVizType, THRESHOLD_TONES,
+  defaultRole, isEmbedAllowed, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
 import { CompactType, DisplayGrid, Gridster, type GridsterConfig, GridsterItem, type GridsterItemConfig, GridType } from 'angular-gridster2';
 import { AuthService } from '../../core/services/auth.service';
@@ -22,11 +23,27 @@ import { QueriesApiService, type SavedQuery } from '../queries/queries-api.servi
 import { PanelComponent } from './panel.component';
 import { AppBarService } from '../../core/services/app-bar.service';
 import { DashboardCanvasComponent } from './viewer/dashboard-canvas.component';
+import { ThemeService } from '../../core/services/theme.service';
+import { downloadDataUrl, fileName } from '../../core/export/export';
+import { History } from '../../core/history/history';
+import { EmbedsService } from '../../core/services/embeds.service';
 
 /** Gridster keeps its own position fields; the panel rides along. */
 type GridItem = GridsterItemConfig & { panel: DashboardPanel };
 
+/** What one undo step restores: everything the editor can change. */
+interface EditorState {
+  items: GridItem[];
+  sections: DashboardSection[];
+  title: string;
+  description: string;
+  roleIds: string[];
+}
+
 const ROW_PX = 80;
+const clone = <T,>(v: T): T => structuredClone(v);
+/** Larger uploads are scaled down to this width before they are stored in the dashboard. */
+const IMAGE_MAX_PX = 1200;
 const newId = () => `p${Math.random().toString(36).slice(2, 10)}`;
 
 @Component({
@@ -40,6 +57,24 @@ const newId = () => `p${Math.random().toString(36).slice(2, 10)}`;
 export class DashboardViewComponent implements OnInit, OnDestroy {
   private readonly appBar = inject(AppBarService);
   private readonly titleEl = viewChild<ElementRef<HTMLElement>>('pageTitle');
+  private readonly canvas = viewChild(DashboardCanvasComponent);
+  private readonly themeService = inject(ThemeService);
+  readonly exportingPng = signal(false);
+
+  /** The whole dashboard as one PNG. */
+  async downloadPng() {
+    const c = this.canvas();
+    const d = this.dashboard();
+    if (!c || !d) return;
+    this.exportingPng.set(true);
+    try {
+      downloadDataUrl(await c.exportPng(d.title, this.themeService.theme() === 'dark'), fileName(d.title, 'png'));
+    } catch (e) {
+      this.error.set(errorText(e));
+    } finally {
+      this.exportingPng.set(false);
+    }
+  }
   private titleObserver: IntersectionObserver | null = null;
 
   constructor() {
@@ -115,8 +150,72 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     resizable: { enabled: true },
     minItemCols: 2,
     minItemRows: 2,
-    itemChangeCallback: () => this.items.update((list) => [...list]),
+    itemChangeCallback: () => {
+      this.items.update((list) => [...list]);
+      this.record('grid');
+    },
   };
+
+  // ---------- undo and redo ----------
+  readonly history = new History<EditorState>();
+  private readonly embeds = inject(EmbedsService);
+  readonly embedDomains = this.embeds.domains;
+  readonly thresholdTones = THRESHOLD_TONES;
+  readonly maxThresholds = MAX_THRESHOLDS;
+
+  private snapshot(): EditorState {
+    return {
+      items: this.items().map((i) => ({ x: i.x, y: i.y, cols: i.cols, rows: i.rows, panel: clone(i.panel) })),
+      sections: clone(this.sections()),
+      title: this.title,
+      description: this.description,
+      roleIds: [...this.roleIds].sort(),
+    };
+  }
+
+  /** Called after every change. Changes with the same key close together are one step. */
+  record(key = '') {
+    if (this.editing()) this.history.commit(this.snapshot(), key);
+  }
+
+  private restore(s: EditorState) {
+    this.items.set(s.items.map((i) => ({ ...i, panel: clone(i.panel) })));
+    this.sections.set(clone(s.sections));
+    this.title = s.title;
+    this.description = s.description;
+    this.roleIds = new Set(s.roleIds);
+    if (!s.items.some((i) => i.panel.id === this.selected())) this.selected.set(null);
+    (this.gridOptions['api'] as { optionsChanged?: () => void } | undefined)?.optionsChanged?.();
+  }
+
+  undo() {
+    const s = this.history.undo();
+    if (s) this.restore(s);
+  }
+
+  redo() {
+    const s = this.history.redo();
+    if (s) this.restore(s);
+  }
+
+  /**
+   * Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. Inside a text box the browser's own undo
+   * for that box applies instead.
+   */
+  @HostListener('document:keydown', ['$event'])
+  onKey(e: KeyboardEvent) {
+    if (!this.editing() || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      this.undo();
+    } else if ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey)) {
+      e.preventDefault();
+      this.redo();
+    }
+  }
 
   ngOnInit() {
     this.route.paramMap.subscribe((p) => {
@@ -175,6 +274,8 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.items.set(cfg.panels.map((p) => ({ x: p.x, y: p.y, cols: p.w, rows: p.h, panel: { ...p, viz: { ...p.viz } } })));
     this.selected.set(null);
     this.editing.set(true);
+    this.history.reset(this.snapshot());
+    this.embeds.ensure();
     this.queries.saved().subscribe({
       next: (q) => {
         this.savedQueries.set(q);
@@ -213,21 +314,99 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     };
     this.items.update((list) => [...list, { x: 0, y, cols: 6, rows: 4, panel }]);
     this.selected.set(panel.id);
+    this.record();
   }
 
   removePanel(id: string) {
     this.items.update((list) => list.filter((i) => i.panel.id !== id));
     if (this.selected() === id) this.selected.set(null);
+    this.record();
   }
 
   updatePanel(id: string, patch: Partial<DashboardPanel>, vizPatch?: Partial<DashboardPanel['viz']>) {
     this.items.update((list) => list.map((i) => {
       if (i.panel.id !== id) return i;
       const panel = { ...i.panel, ...patch, viz: { ...i.panel.viz, ...(vizPatch ?? {}) } };
-      if (panel.viz.type === 'text') panel.queryId = undefined;
+      if (!needsQuery(panel.viz.type)) panel.queryId = undefined;
       else if (!panel.queryId) panel.queryId = this.savedQueries()[0]?.id;
       return { ...i, panel };
     }));
+    this.record(`p:${id}:${Object.keys(patch).join(',')}:${Object.keys(vizPatch ?? {}).join(',')}`);
+  }
+
+  isChart(type: PanelVizType) {
+    return CHART_VIZ_TYPES.includes(type);
+  }
+
+  hasQuery(type: PanelVizType) {
+    return needsQuery(type);
+  }
+
+  /** Extra series typed as "Boys, Girls". */
+  seriesText(list?: string[]) {
+    return (list ?? []).join(', ');
+  }
+
+  setSeries(id: string, text: string) {
+    const list = text.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8);
+    this.updatePanel(id, {}, { series: list.length ? list : undefined });
+  }
+
+  numOrUndefined(v: unknown): number | undefined {
+    if (v === '' || v === null || v === undefined) return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  }
+
+  // ---------- thresholds ----------
+  addThreshold(id: string, current: PanelThreshold[] | undefined) {
+    const list = [...(current ?? [])];
+    if (list.length >= MAX_THRESHOLDS) return;
+    const last = list[list.length - 1]?.value ?? 0;
+    list.push({ value: list.length ? last + 10 : 50, tone: list.length ? 'good' : 'warn' });
+    this.updatePanel(id, {}, { thresholds: list });
+  }
+
+  setThreshold(id: string, current: PanelThreshold[], index: number, patch: Partial<PanelThreshold>) {
+    const list = current.map((t, i) => (i === index ? { ...t, ...patch } : t));
+    if (list.some((t) => !Number.isFinite(t.value))) return;
+    this.updatePanel(id, {}, { thresholds: list });
+  }
+
+  removeThreshold(id: string, current: PanelThreshold[], index: number) {
+    const list = current.filter((_, i) => i !== index);
+    this.updatePanel(id, {}, { thresholds: list.length ? list : undefined });
+  }
+
+  // ---------- images and embedded pages ----------
+  embedAllowed(url?: string) {
+    return isEmbedAllowed(url, this.embedDomains());
+  }
+
+  /**
+   * An uploaded image is kept inside the dashboard, so it is checked and, when large, scaled down
+   * in the browser first. SVG is refused, since it can carry scripts.
+   */
+  async uploadImage(id: string, input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      this.error.set(this.t.instant('dashboards.image.badType'));
+      return;
+    }
+    try {
+      let url = await readAsDataUrl(file);
+      if (url.length > MAX_IMAGE_DATA_URL) url = await shrink(url, file.type);
+      if (url.length > MAX_IMAGE_DATA_URL) {
+        this.error.set(this.t.instant('dashboards.image.tooLarge'));
+        return;
+      }
+      this.error.set('');
+      this.updatePanel(id, {}, { src: url });
+    } catch {
+      this.error.set(this.t.instant('dashboards.image.badType'));
+    }
   }
 
   /** Changing the chart type also moves the panel to that type's usual role, unless the author picked another. */
@@ -241,10 +420,12 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   addSection() {
     if (this.sections().length >= MAX_SECTIONS) return;
     this.sections.update((s) => [...s, { id: `s${Math.random().toString(36).slice(2, 8)}`, title: '' }]);
+    this.record();
   }
 
   renameSection(id: string, title: string) {
     this.sections.update((s) => s.map((x) => (x.id === id ? { ...x, title } : x)));
+    this.record(`s:${id}`);
   }
 
   /** Panels in a removed section move to the first section; nothing is lost. */
@@ -253,11 +434,13 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     if (!rest.length) return;
     this.sections.set(rest);
     this.items.update((list) => list.map((i) => (i.panel.section === id ? { ...i, panel: { ...i.panel, section: rest[0].id } } : i)));
+    this.record();
   }
 
   toggleRole(id: string, on: boolean) {
     if (on) this.roleIds.add(id);
     else this.roleIds.delete(id);
+    this.record();
   }
 
   save() {
@@ -297,4 +480,31 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   queryName(id?: string) {
     return this.savedQueries().find((q) => q.id === id)?.name ?? '';
   }
+}
+
+function readAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+/** Redraws an image at most IMAGE_MAX_PX wide, as WebP (or the original type where WebP is not supported). */
+function shrink(dataUrl: string, type: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, IMAGE_MAX_PX / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const out = canvas.toDataURL('image/webp', 0.85);
+      resolve(out.startsWith('data:image/webp') ? out : canvas.toDataURL(type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.85));
+    };
+    img.onerror = () => reject(new Error('unreadable image'));
+    img.src = dataUrl;
+  });
 }

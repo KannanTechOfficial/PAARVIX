@@ -143,3 +143,26 @@ tbody tr:hover td { background: var(--pvx-bg-sunken); }
 .label { letter-spacing: -0.003em; }
 .value { font-family: var(--pvx-font-brand); font-weight: 600; letter-spacing: -0.03em; }
 :host(.lay-wall) .value { font-family: var(--pvx-font-ui); font-weight: 700; }
+
+// ---------- export menu ----------
+.export { position: relative; display: inline-flex; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 200px; padding: 6px;
+  display: flex; flex-direction: column; background: var(--pvx-bg-card); border: 1px solid var(--pvx-border);
+  border-radius: 10px; box-shadow: var(--pvx-shadow-lg);
+  button {
+    text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--pvx-text);
+    font: 500 14px var(--pvx-font-ui); cursor: pointer;
+    &:hover, &:focus-visible { background: var(--pvx-bg-sunken); }
+    &:disabled { opacity: .6; cursor: progress; }
+  }
+}
+.menu-note { margin: 4px 10px 2px; font-size: 12px; color: var(--pvx-text-muted); max-width: 26ch; }
+.toggle:focus-visible, .menu button:focus-visible { outline: 2px solid var(--pvx-focus, var(--pvx-primary)); outline-offset: 1px; }
+
+// ---------- image and embedded page ----------
+.media-title { margin-bottom: 10px; }
+.image { width: 100%; height: var(--vp-chart-small, 220px); object-fit: contain; border-radius: var(--pvx-radius); }
+.image.cover { object-fit: cover; }
+:host(.role-story) .image { height: var(--vp-chart, 300px); }
+.frame { width: 100%; height: var(--vp-chart, 300px); border: 1px solid var(--pvx-border); border-radius: var(--pvx-radius); background: var(--pvx-bg-card); }

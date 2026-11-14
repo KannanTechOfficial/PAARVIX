@@ -7,23 +7,20 @@
 
 import { ChangeDetectionStrategy, Component, OnChanges, computed, inject, input, output, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import type { DashboardPanel } from '@paarvix/shared';
+import { type DashboardPanel, isEmbedAllowed, isSafeImageSrc, needsQuery, toneFor } from '@paarvix/shared';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
-import * as echarts from 'echarts/core';
-import { BarChart, LineChart, PieChart } from 'echarts/charts';
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
+import { chartKindOf, echarts, panelChartOptions, panelFields, numberFields as numberFieldsOf } from '../../core/charts/panel-chart';
+import { toneColour } from '../../core/charts/chart-theme';
+import { formatValue } from '../../core/charts/format';
+import { EmbedsService } from '../../core/services/embeds.service';
 import { Subscription } from 'rxjs';
 import { DashboardsApiService, type PanelResult } from '../../core/services/dashboards-api.service';
 import { errorText } from '../../core/services/admin-api.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { IconComponent } from '../../core/ui/icon.component';
 
-echarts.use([BarChart, LineChart, PieChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
-
 const PIE_SLICES = 9;
-const SERIES = ['#1E3A8A', '#0D9488', '#EA580C', '#7C3AED', '#64748B', '#0284C7'];
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 const numeric = (v: unknown) => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
@@ -53,7 +50,7 @@ function show(v: unknown): string {
         @if (editing()) {
           <button type="button" class="icon" (click)="edit.emit()" [attr.aria-label]="'dashboards.editPanel' | translate"><pvx-icon name="settings" [size]="16" /></button>
           <button type="button" class="icon" (click)="remove.emit()" [attr.aria-label]="'dashboards.removePanel' | translate"><pvx-icon name="close" [size]="16" /></button>
-        } @else if (panel().viz.type !== 'text' && panel().viz.type !== 'table' && result()) {
+        } @else if (hasQuery() && panel().viz.type !== 'table' && result()) {
           <button type="button" class="icon" (click)="asTable.set(!asTable())" [attr.aria-pressed]="asTable()"
             [attr.aria-label]="(asTable() ? 'dashboards.showChart' : 'dashboards.showTable') | translate">
             <pvx-icon [name]="asTable() ? 'dashboards' : 'templates'" [size]="16" /></button>
@@ -63,6 +60,15 @@ function show(v: unknown): string {
       <div class="body">
         @if (panel().viz.type === 'text') {
           <p class="text">{{ panel().viz.text }}</p>
+        } @else if (panel().viz.type === 'image') {
+          @if (imageSrc(); as src) {
+            <img class="image" [class.cover]="panel().viz.fit === 'cover'" [src]="src" [alt]="panel().viz.alt || ''" referrerpolicy="no-referrer" />
+          } @else { <p class="muted">{{ 'dashboards.image.missing' | translate }}</p> }
+          @if (!panel().viz.alt) { <p class="hint" role="note">{{ 'dashboards.image.altRequired' | translate }}</p> }
+        } @else if (panel().viz.type === 'iframe') {
+          <!-- Not loaded while editing: the address and whether it is allowed are what matter here. -->
+          <p class="muted small mono">{{ panel().viz.url || ('dashboards.iframe.noUrl' | translate) }}</p>
+          @if (panel().viz.url && !embedOk()) { <p class="hint" role="note">{{ 'dashboards.iframe.blocked' | translate }}</p> }
         } @else if (loading()) {
           <div class="skeleton" aria-busy="true"><span></span><span></span><span></span></div>
         } @else if (error()) {
@@ -84,7 +90,7 @@ function show(v: unknown): string {
             </div>
           } @else if (panel().viz.type === 'kpi') {
             <div class="kpi">
-              <span class="value pvx-num">{{ kpi() }}</span>
+              <span class="value pvx-num" [style.color]="kpiColour()">{{ kpi() }}</span>
               @if (panel().viz.unit) { <span class="unit">{{ panel().viz.unit }}</span> }
             </div>
             <p class="muted small">{{ valueField() }}</p>
@@ -126,6 +132,9 @@ function show(v: unknown): string {
     .hint { font-size: 12px; color: var(--pvx-warn-text); background: var(--pvx-warn-bg); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
     .small { font-size: 12px; }
     footer { padding: 0 16px 10px; }
+    .image { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+    .image.cover { object-fit: cover; }
+    .mono { font-family: var(--pvx-font-mono, monospace); word-break: break-all; }
     .err { color: var(--pvx-danger); font-size: 13px; }
     .skeleton { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
     .skeleton span { height: 12px; border-radius: 6px; background: var(--pvx-bg-sunken); animation: pulse 1.2s ease-in-out infinite; }
@@ -147,6 +156,10 @@ export class PanelComponent implements OnChanges {
   private readonly api = inject(DashboardsApiService);
   private readonly theme = inject(ThemeService);
   private readonly t = inject(TranslateService);
+  private readonly embeds = inject(EmbedsService);
+  readonly hasQuery = computed(() => needsQuery(this.panel().viz.type));
+  readonly imageSrc = computed(() => (isSafeImageSrc(this.panel().viz.src) ? this.panel().viz.src! : null));
+  readonly embedOk = computed(() => isEmbedAllowed(this.panel().viz.url, this.embeds.domains()));
   private readonly otherLabel = this.t.instant('dashboards.other');
   readonly result = signal<PanelResult | null>(null);
   readonly loading = signal(false);
@@ -159,6 +172,7 @@ export class PanelComponent implements OnChanges {
     const p = this.panel();
     // Reload only when what is shown changes, not on every move or resize.
     const key = `${this.dashboardId()}|${p.id}|${p.queryId}|${this.asRole()}|${this.refreshKey()}`;
+    if (p.viz.type === 'iframe') this.embeds.ensure();
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.load();
@@ -167,7 +181,7 @@ export class PanelComponent implements OnChanges {
   private load() {
     const p = this.panel();
     this.sub?.unsubscribe();
-    if (p.viz.type === 'text' || !p.queryId) return;
+    if (!needsQuery(p.viz.type) || !p.queryId) return;
     this.loading.set(true);
     this.error.set('');
     this.sub = this.api.panelData(this.dashboardId(), p.id, this.asRole()).subscribe({
@@ -186,30 +200,21 @@ export class PanelComponent implements OnChanges {
   cell(v: unknown) { return show(v); }
   isNum(v: unknown) { return numeric(v); }
 
-  readonly numberFields = computed(() => {
-    const r = this.result();
-    if (!r) return [];
-    const sample = r.rows.slice(0, 50);
-    return r.fields.filter((f) => sample.length > 0 && sample.every((row) => row[f] === null || row[f] === undefined || numeric(row[f])));
-  });
-  readonly valueField = computed(() => {
-    const want = this.panel().viz.value;
-    if (want && this.numberFields().includes(want)) return want;
-    return this.numberFields()[this.numberFields().length - 1] ?? '';
-  });
-  readonly labelField = computed(() => {
-    const r = this.result();
-    const want = this.panel().viz.label;
-    if (!r) return '';
-    if (want && r.fields.includes(want)) return want;
-    return r.fields.find((f) => !this.numberFields().includes(f)) ?? r.fields[0] ?? '';
-  });
+  readonly numberFields = computed(() => numberFieldsOf(this.result()));
+  readonly valueField = computed(() => panelFields(this.panel(), this.result()).value);
+  readonly labelField = computed(() => panelFields(this.panel(), this.result()).label);
 
   /** A KPI shows the value of its first row, which is what a count or a total returns. */
   readonly kpi = computed(() => {
     const r = this.result();
     if (!r || !r.rows.length || !this.valueField()) return '—';
-    return show(r.rows[0][this.valueField()]);
+    return formatValue(Number(r.rows[0][this.valueField()]), this.panel().viz);
+  });
+
+  readonly kpiColour = computed(() => {
+    const r = this.result();
+    if (!r?.rows.length || !this.valueField()) return null;
+    return toneColour(toneFor(Number(r.rows[0][this.valueField()]), this.panel().viz.thresholds), this.theme.theme() === 'dark');
   });
 
   readonly ranAt = computed(() => {
@@ -223,38 +228,14 @@ export class PanelComponent implements OnChanges {
   /** Raw rows charted one label each: readable only up to a point, so the editor is told to summarise. */
   readonly tooMany = computed(() => {
     const n = this.result()?.rows.length ?? 0;
-    return this.panel().viz.type === 'pie' ? n > PIE_SLICES : n > 60;
+    const k = chartKindOf(this.panel());
+    if (k === 'gauge' || k === 'heatmap') return false;
+    return k === 'pie' || k === 'donut' ? n > PIE_SLICES : n > 60;
   });
 
-  readonly chart = computed<EChartsCoreOption>(() => {
-    const r = this.result();
-    const dark = this.theme.theme() === 'dark';
-    const text = dark ? '#CBD5E1' : '#475569';
-    const grid = dark ? '#334155' : '#E2E8F0';
-    const rows = (r?.rows ?? []).slice(0, 500);
-    const labels = rows.map((row) => show(row[this.labelField()]));
-    const values = rows.map((row) => Number(row[this.valueField()] ?? 0));
-    const type = this.panel().viz.type;
-    if (type === 'pie') {
-      // The largest slices, then everything else as one "Other" slice, so the pie stays readable.
-      const pairs = labels.map((name, i) => ({ name, value: values[i] })).sort((a, b) => b.value - a.value);
-      const top = pairs.slice(0, PIE_SLICES);
-      const rest = pairs.slice(PIE_SLICES).reduce((sum, p) => sum + p.value, 0);
-      if (pairs.length > PIE_SLICES) top.push({ name: this.otherLabel, value: rest });
-      return {
-        color: SERIES,
-        tooltip: { trigger: 'item', valueFormatter: (v: unknown) => inr.format(Number(v)) },
-        legend: { type: 'scroll', bottom: 0, textStyle: { color: text } },
-        series: [{ type: 'pie', radius: ['42%', '70%'], data: top, label: { color: text, overflow: 'truncate', width: 120 } }],
-      };
-    }
-    return {
-      color: SERIES,
-      tooltip: { trigger: 'axis', valueFormatter: (v: unknown) => inr.format(Number(v)) },
-      grid: { left: 4, right: 8, top: 8, bottom: 4, containLabel: true },
-      xAxis: { type: 'category', data: labels, axisLabel: { color: text, hideOverlap: true, overflow: 'truncate', width: 90 }, axisLine: { lineStyle: { color: grid } } },
-      yAxis: { type: 'value', axisLabel: { color: text, formatter: (v: number) => inr.format(v) }, splitLine: { lineStyle: { color: grid } } },
-      series: [{ type: type === 'line' ? 'line' : 'bar', name: this.valueField(), data: values, barMaxWidth: 40 }],
-    };
-  });
+  readonly chart = computed<EChartsCoreOption>(() => panelChartOptions(this.panel(), this.result(), {
+    dark: this.theme.theme() === 'dark',
+    size: 'compact',
+    otherLabel: this.otherLabel,
+  }));
 }

@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -15,24 +15,9 @@ import { ThemeService } from '../../services/theme.service';
 import { AdminApiService } from '../../services/admin-api.service';
 import { IconComponent } from '../../ui/icon.component';
 import { AppBarService } from '../../services/app-bar.service';
-
-interface NavItem { path: string; label: string; icon: string; permission: string }
-
-const WORKSPACE: NavItem[] = [
-  { path: '/dashboards', label: 'nav.dashboards', icon: 'dashboards', permission: 'dashboards:read' },
-  { path: '/queries', label: 'nav.queries', icon: 'queries', permission: 'datasources:query' },
-  { path: '/templates', label: 'nav.templates', icon: 'templates', permission: 'templates:apply' },
-];
-
-const ADMIN: NavItem[] = [
-  { path: '/datasources', label: 'nav.datasources', icon: 'datasources', permission: 'datasources:read' },
-  { path: '/admin/users', label: 'nav.users', icon: 'users', permission: 'users:read' },
-  { path: '/admin/roles', label: 'nav.roles', icon: 'roles', permission: 'roles:read' },
-  { path: '/admin/access', label: 'nav.access', icon: 'access', permission: 'datasources:access' },
-  { path: '/admin/plugins', label: 'nav.plugins', icon: 'plugins', permission: 'plugins:read' },
-  { path: '/admin/settings', label: 'nav.settings', icon: 'settings', permission: 'settings:write' },
-  { path: '/admin/license', label: 'nav.license', icon: 'lock', permission: 'settings:write' },
-];
+import { LanguageService } from '../../services/language.service';
+import { ADMIN, WORKSPACE } from '../nav';
+import { CommandPaletteComponent } from '../../command-palette/command-palette.component';
 
 /** Routes drawn in the default design whatever the theme, so admins can always repair it. */
 const ADMIN_PREFIXES = ['/admin', '/datasources'];
@@ -41,7 +26,7 @@ const ADMIN_PREFIXES = ['/admin', '/datasources'];
   selector: 'pvx-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, IconComponent, CommandPaletteComponent],
   template: `
     @if (locked()) {
       <!-- Limited to one dashboard: no menu and nothing else to choose. -->
@@ -99,6 +84,11 @@ const ADMIN_PREFIXES = ['/admin', '/datasources'];
         </nav>
 
         <div class="foot">
+          <button class="item" type="button" (click)="palette.set(true)" aria-keyshortcuts="Control+K Meta+K"
+            [attr.title]="collapsed() ? ('palette.open_' | translate) : null" [attr.aria-label]="'palette.open_' | translate">
+            <pvx-icon name="queries" />
+            @if (!collapsed()) { <span>{{ 'palette.search' | translate }}</span><kbd class="kbd">{{ modKey }}K</kbd> }
+          </button>
           @if (auth.user(); as u) {
             <!-- Opens the account page (signed-in devices). When the menu is narrow, the avatar alone is the link. -->
             <a class="me" routerLink="/account" routerLinkActive="active" [attr.title]="'account.title' | translate" [attr.aria-label]="'account.title' | translate">
@@ -121,6 +111,10 @@ const ADMIN_PREFIXES = ['/admin', '/datasources'];
         <router-outlet />
       </main>
     </div>
+    }
+    @if (palette()) {
+      <!-- Loaded the first time it is opened, so it costs nothing at start-up. -->
+      @defer { <pvx-command-palette (close)="palette.set(false)" /> }
     }
   `,
   styles: [`
@@ -154,6 +148,7 @@ const ADMIN_PREFIXES = ['/admin', '/datasources'];
     .item:hover pvx-icon { color: var(--pvx-text); }
     .item.active { background: var(--pvx-sidebar-active-bg); color: var(--pvx-sidebar-active-text); font-weight: 600; box-shadow: var(--pvx-sidebar-active-shadow); }
     .item.active pvx-icon { color: var(--pvx-sidebar-active-text); }
+    .kbd { margin-left: auto; font: 500 11px var(--pvx-font-mono, monospace); padding: 1px 6px; border: 1px solid var(--pvx-sidebar-border); border-radius: 5px; color: var(--pvx-sidebar-muted); }
     .foot { padding: 12px; border-top: 1px solid var(--pvx-sidebar-border); display: flex; flex-direction: column; gap: 2px; }
     .me { display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin-bottom: 6px; border-radius: var(--pvx-radius); color: inherit; text-decoration: none; transition: background 120ms ease-out; }
     .me:hover, .me.active { background: var(--pvx-sidebar-hover, rgba(127,127,127,.1)); text-decoration: none; }
@@ -219,6 +214,18 @@ export class ShellComponent implements OnInit {
   /** A dashboard on a phone is shown as an app: no rail, a top bar and a drawer. */
   readonly appMode = computed(() => this.narrow() && this.url().startsWith('/d/'));
   readonly drawer = signal(false);
+  readonly palette = signal(false);
+  private readonly language = inject(LanguageService);
+  readonly modKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl ';
+
+  /** Ctrl/Cmd+K opens the command palette from anywhere; pressed again, it closes. */
+  @HostListener('document:keydown', ['$event'])
+  onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && !this.locked()) {
+      e.preventDefault();
+      this.palette.update((v) => !v);
+    }
+  }
   readonly inAdmin = computed(() => ADMIN_PREFIXES.some((p) => this.url().startsWith(p)));
 
   /** Reading user() inside makes these recompute when the user loads. */
@@ -235,7 +242,7 @@ export class ShellComponent implements OnInit {
 
   ngOnInit() {
     window.matchMedia('(max-width: 700px)').addEventListener('change', (e) => this.narrow.set(e.matches));
-    this.auth.ensureUser().subscribe();
+    this.auth.ensureUser().subscribe((u) => this.language.init(u?.language));
     this.api.settings().subscribe({
       next: (s) => {
         this.theme.orgName.set(s.org.name);

@@ -9,12 +9,14 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomBytes } from 'node:crypto';
 import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardPanel, type DashboardSection, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
-  type QuerySpec, emptyDashboardConfig, upgradeDashboardConfig,
+  MAX_THRESHOLDS, type PanelThreshold, type PanelViz, THRESHOLD_TONES,
+  type QuerySpec, emptyDashboardConfig, isEmbedAllowed, isSafeImageSrc, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
 import { type AuthUser, can, toSecurityContext } from '../access/auth-user';
+import { SettingsService } from '../settings/settings.service';
 import { RolesService } from '../access/roles.service';
 
 export interface DashboardInput {
@@ -32,6 +34,50 @@ const isTemplate = (d: { config: unknown }) => !!(d.config as { template?: strin
 
 const int = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 const text = (v: unknown, max: number) => (v === undefined || v === null ? '' : String(v).slice(0, max));
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+/** Every viz option is checked and copied; anything unknown is dropped. */
+function cleanViz(v: PanelViz, title: string, embedDomains: string[]): PanelViz {
+  const type = v.type;
+  const out: PanelViz = {
+    type,
+    label: text(v.label, 100) || undefined,
+    value: text(v.value, 100) || undefined,
+    unit: text(v.unit, 8) || undefined,
+    goodWhen: v.goodWhen === 'up' || v.goodWhen === 'down' ? v.goodWhen : undefined,
+    text: type === 'text' ? text(v.text, 2000) : undefined,
+    series: Array.isArray(v.series) ? v.series.slice(0, 8).map((s) => text(s, 100)).filter(Boolean) : undefined,
+    stacked: v.stacked === true || undefined,
+    horizontal: v.horizontal === true || undefined,
+    numberFormat: v.numberFormat === 'full' ? 'full' : undefined,
+    palette: v.palette === 'safe' ? 'safe' : undefined,
+    min: num(v.min),
+    max: num(v.max),
+    column: text(v.column, 100) || undefined,
+  };
+  if (!out.series?.length) out.series = undefined;
+  if (v.thresholds !== undefined) {
+    if (!Array.isArray(v.thresholds) || v.thresholds.length > MAX_THRESHOLDS) throw new BadRequestException(`A panel can have at most ${MAX_THRESHOLDS} thresholds`);
+    const list: PanelThreshold[] = v.thresholds.map((t) => {
+      if (num(t?.value) === undefined || !THRESHOLD_TONES.includes(t.tone)) throw new BadRequestException('Each threshold needs a number and a colour');
+      return { value: t.value, tone: t.tone };
+    });
+    out.thresholds = list.length ? list : undefined;
+  }
+  if (type === 'image') {
+    if (!isSafeImageSrc(v.src)) throw new BadRequestException(`Image panel "${title}" needs an https address or a small PNG, JPEG, WebP or GIF`);
+    const alt = text(v.alt, 300).trim();
+    if (!alt) throw new BadRequestException(`Image panel "${title}" needs a description for people who cannot see it`);
+    out.src = v.src;
+    out.alt = alt;
+    out.fit = v.fit === 'cover' ? 'cover' : undefined;
+  }
+  if (type === 'iframe') {
+    if (!isEmbedAllowed(v.url, embedDomains)) throw new BadRequestException(`Embedded page "${title}" must be an https address on a site your admin allows`);
+    out.url = v.url;
+  }
+  return out;
+}
 
 @Injectable()
 export class DashboardsService {
@@ -39,6 +85,7 @@ export class DashboardsService {
     private readonly prisma: PrismaService,
     private readonly datasources: DatasourcesService,
     private readonly roles: RolesService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -137,6 +184,7 @@ export class DashboardsService {
     if (sections.length > MAX_SECTIONS) throw new BadRequestException(`A dashboard can have at most ${MAX_SECTIONS} sections`);
     const ids = new Set<string>();
     const panels: DashboardPanel[] = [];
+    const embedDomains = c.panels.some((p) => p?.viz?.type === 'iframe') ? (await this.settings.embeds()).allowedDomains : [];
     for (const p of c.panels) {
       if (typeof p?.id !== 'string' || !/^[\w-]{1,40}$/.test(p.id) || ids.has(p.id)) throw new BadRequestException('Each panel needs a unique id');
       ids.add(p.id);
@@ -152,16 +200,9 @@ export class DashboardsService {
         role: p.role,
         section: p.section,
         x: p.x, y: p.y, w: p.w, h: p.h,
-        viz: {
-          type: p.viz.type,
-          label: text(p.viz.label, 100) || undefined,
-          value: text(p.viz.value, 100) || undefined,
-          unit: text(p.viz.unit, 8) || undefined,
-          goodWhen: p.viz.goodWhen === 'up' || p.viz.goodWhen === 'down' ? p.viz.goodWhen : undefined,
-          text: p.viz.type === 'text' ? text(p.viz.text, 2000) : undefined,
-        },
+        viz: cleanViz(p.viz, text(p.title, 100) || p.id, embedDomains),
       };
-      if (p.viz.type !== 'text') {
+      if (needsQuery(p.viz.type)) {
         if (typeof p.queryId !== 'string' || !p.queryId) throw new BadRequestException(`Panel "${panel.title || p.id}" needs a saved query`);
         panel.queryId = p.queryId;
       }

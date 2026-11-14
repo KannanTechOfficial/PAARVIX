@@ -75,7 +75,8 @@ export interface ConnectorInfo { type: string; supportsRawSql: boolean; secretFi
 export interface ThemeTokens { primary: string; accent: string; warn: string; radius: number; density: 'comfortable' | 'compact' }
 export interface OrgSettings { name: string; defaultLanguage: 'en' | 'ta' }
 export interface SecuritySettings { requireAdminTwoFactor: boolean }
-export interface AppSettings { org: OrgSettings; theme: ThemeTokens; security: SecuritySettings }
+export interface EmbedSettings { allowedDomains: string[] }
+export interface AppSettings { org: OrgSettings; theme: ThemeTokens; security: SecuritySettings; embeds?: EmbedSettings }
 
 /** Turns an API error into the message the server wrote for people. */
 export function errorText(err: unknown, fallback = 'Something went wrong'): string {
@@ -146,6 +147,6 @@ export class AdminApiService {
   connectors() { return this.http.get<ConnectorInfo[]>('/api/datasources/connectors'); }
 
   settings() { return this.http.get<AppSettings>('/api/settings'); }
-  saveSettings(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecuritySettings> }) { return this.http.patch<AppSettings>('/api/settings', body); }
+  saveSettings(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecuritySettings>; embeds?: EmbedSettings }) { return this.http.patch<AppSettings>('/api/settings', body); }
   resetTheme() { return this.http.post<AppSettings>('/api/settings/theme/reset', {}); }
 }

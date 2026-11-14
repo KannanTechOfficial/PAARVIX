@@ -7,7 +7,7 @@
 
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, computed, effect, inject, input, output, signal,
-  viewChild,
+  viewChild, viewChildren,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { type DashboardConfig, type DashboardPanel, type DashboardSection, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
@@ -16,6 +16,7 @@ import { IconComponent } from '../../../core/ui/icon.component';
 import { formatCell, isNumeric } from '../../../core/charts/format';
 import { ViewerPanelComponent } from './viewer-panel.component';
 import { haptic } from '../../../core/services/app-bar.service';
+import { type PanelSnapshot, composeDashboardPng } from '../../../core/export/export';
 
 interface SectionView {
   section: DashboardSection;
@@ -52,6 +53,13 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly zone = inject(NgZone);
   private readonly sheetEl = viewChild<ElementRef<HTMLDialogElement>>('sheetDialog');
+  private readonly panelViews = viewChildren(ViewerPanelComponent);
+
+  /** The whole dashboard as one picture, built from the panels on screen (row rules already applied). */
+  exportPng(title: string, dark: boolean): Promise<string> {
+    const shots = this.panelViews().map((p) => p.snapshot()).filter((s): s is PanelSnapshot => !!s);
+    return composeDashboardPng(title, shots, dark);
+  }
 
   readonly width = signal(1200);
   readonly phone = computed(() => this.width() < PHONE_MAX);

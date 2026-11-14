@@ -7,7 +7,7 @@
 
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
 import { AdminApiService, type Role, errorText } from '../../core/services/admin-api.service';
@@ -115,7 +115,16 @@ export class DashboardsComponent implements OnInit {
   newTitle = '';
   newRoles = new Set<string>();
 
+  private readonly activatedRoute = inject(ActivatedRoute);
+
   ngOnInit() {
+    // The command palette links here with ?new=1 to start a new dashboard.
+    this.activatedRoute.queryParamMap.subscribe((q) => {
+      if (q.get('new') === '1' && this.canWrite()) {
+        this.creating.set(true);
+        this.router.navigate([], { relativeTo: this.activatedRoute, queryParams: {}, replaceUrl: true });
+      }
+    });
     this.auth.ensureUser().subscribe((u) => {
       // Someone limited to one dashboard never sees this list.
       if (u?.locked && u.homeDashboardId) {

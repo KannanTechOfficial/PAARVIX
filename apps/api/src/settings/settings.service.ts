@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { type AuthUser, can } from '../access/auth-user';
 import { FeaturesService } from '../access/features.service';
 import { DEFAULT_SECURITY, type SecurityPolicy, securityPolicy } from '../auth/security-policy';
+import { EMBED_DOMAIN, MAX_EMBED_DOMAINS } from '@paarvix/shared';
 
 /** Theme layer 1: tokens only. No CSS, no scripts, no URLs. */
 export interface ThemeTokens {
@@ -24,6 +25,13 @@ export interface OrgSettings {
   name: string;
   defaultLanguage: 'en' | 'ta';
 }
+
+/** Sites a dashboard may show inside an embedded-page panel. Empty means none. */
+export interface EmbedSettings {
+  allowedDomains: string[];
+}
+
+export const DEFAULT_EMBEDS: EmbedSettings = { allowedDomains: [] };
 
 export const DEFAULT_THEME: ThemeTokens = {
   primary: '#1E3A8A',
@@ -70,7 +78,27 @@ export class SettingsService implements OnModuleInit {
       org: await this.read('org', DEFAULT_ORG),
       theme: await this.read('theme', DEFAULT_THEME),
       security: await this.read('security', DEFAULT_SECURITY),
+      embeds: await this.embeds(),
     };
+  }
+
+  /** The embed allow-list, also checked when a dashboard is saved. */
+  async embeds(): Promise<EmbedSettings> {
+    const e = await this.read('embeds', DEFAULT_EMBEDS);
+    return { allowedDomains: Array.isArray(e.allowedDomains) ? e.allowedDomains.filter((d) => typeof d === 'string' && EMBED_DOMAIN.test(d)) : [] };
+  }
+
+  private cleanEmbeds(input: Partial<EmbedSettings>): EmbedSettings {
+    if (!Array.isArray(input.allowedDomains)) throw new BadRequestException('allowedDomains must be a list');
+    const out = new Set<string>();
+    for (const raw of input.allowedDomains) {
+      const d = String(raw).trim().toLowerCase();
+      if (!d) continue;
+      if (!EMBED_DOMAIN.test(d)) throw new BadRequestException(`Not a domain: ${d.slice(0, 80)}. Use a name like example.com or *.example.com`);
+      out.add(d);
+    }
+    if (out.size > MAX_EMBED_DOMAINS) throw new BadRequestException(`At most ${MAX_EMBED_DOMAINS} domains`);
+    return { allowedDomains: [...out] };
   }
 
   private cleanOrg(input: Partial<OrgSettings>, base: OrgSettings): OrgSettings {
@@ -107,14 +135,18 @@ export class SettingsService implements OnModuleInit {
     return out;
   }
 
-  async update(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecurityPolicy> }, user: AuthUser) {
-    const unknown = Object.keys(body ?? {}).filter((k) => k !== 'org' && k !== 'theme' && k !== 'security');
+  async update(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecurityPolicy>; embeds?: Partial<EmbedSettings> }, user: AuthUser) {
+    const unknown = Object.keys(body ?? {}).filter((k) => k !== 'org' && k !== 'theme' && k !== 'security' && k !== 'embeds');
     if (unknown.length) throw new BadRequestException(`Unknown setting: ${unknown[0].slice(0, 40)}`);
     const current = await this.getAll();
 
     if (body.org) {
       if (!can(user, 'settings:write')) throw new ForbiddenException('You cannot change organisation settings');
       await this.write('org', this.cleanOrg(body.org, current.org));
+    }
+    if (body.embeds) {
+      if (!can(user, 'settings:write')) throw new ForbiddenException('You cannot change which sites may be embedded');
+      await this.write('embeds', this.cleanEmbeds(body.embeds));
     }
     if (body.theme) {
       if (!can(user, 'theme:write')) throw new ForbiddenException('You cannot change the theme');

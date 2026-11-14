@@ -20,7 +20,7 @@
       <div>
         @if (editing()) {
           <label class="pvx-sr-only" for="d-title">{{ 'dashboards.title' | translate }}</label>
-          <input id="d-title" class="pvx-input title-input" [(ngModel)]="title" maxlength="120" />
+          <input id="d-title" class="pvx-input title-input" [(ngModel)]="title" (ngModelChange)="record('title')" maxlength="120" />
         } @else {
           <h1 #pageTitle>{{ d.title }}</h1>
           @if (d.description) { <p>{{ d.description }}</p> }
@@ -28,6 +28,12 @@
       </div>
       <div class="actions">
         @if (editing()) {
+          <div class="undo" role="group" [attr.aria-label]="'dashboards.history' | translate">
+            <button type="button" class="pvx-btn icon-only" (click)="undo()" [disabled]="!history.canUndo()" aria-keyshortcuts="Control+Z Meta+Z"
+              [attr.aria-label]="'dashboards.undo' | translate" [attr.title]="'dashboards.undoKey' | translate">↶</button>
+            <button type="button" class="pvx-btn icon-only" (click)="redo()" [disabled]="!history.canRedo()" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
+              [attr.aria-label]="'dashboards.redo' | translate" [attr.title]="'dashboards.redoKey' | translate">↷</button>
+          </div>
           <button type="button" class="pvx-btn" (click)="addPanel()"><pvx-icon name="plus" [size]="18" />{{ 'dashboards.addPanel' | translate }}</button>
           <button type="button" class="pvx-btn" [class.primary]="showSettings()" (click)="showSettings.set(!showSettings())">
             <pvx-icon name="access" [size]="18" />{{ 'dashboards.whoCanView' | translate }}</button>
@@ -50,6 +56,11 @@
           }
           <button type="button" class="pvx-btn icon-only" (click)="refresh()" [attr.aria-label]="'dashboards.refresh' | translate" [attr.title]="'dashboards.refresh' | translate">
             <pvx-icon name="refresh" [size]="18" /></button>
+          @if (panels().length) {
+            <button type="button" class="pvx-btn icon-only" (click)="downloadPng()" [disabled]="exportingPng()"
+              [attr.aria-label]="'dashboards.export.dashboardPng' | translate" [attr.title]="'dashboards.export.dashboardPng' | translate">
+              <pvx-icon name="down" [size]="18" /></button>
+          }
           <a class="pvx-btn icon-only tv" [routerLink]="['/tv', d.id]" [attr.aria-label]="'dashboards.tv' | translate" [attr.title]="'dashboards.tv' | translate">
             <pvx-icon name="tv" [size]="18" /></a>
           @if (d.canEdit && !asRole()) {
@@ -63,7 +74,7 @@
       @if (showSettings()) {
         <section class="pvx-panel settings">
           <label class="pvx-field"><span>{{ 'dashboards.description' | translate }}</span>
-            <input class="pvx-input" [(ngModel)]="description" maxlength="300" /></label>
+            <input class="pvx-input" [(ngModel)]="description" (ngModelChange)="record('description')" maxlength="300" /></label>
           <fieldset>
             <legend>{{ 'dashboards.sections' | translate }}</legend>
             <p class="hint">{{ 'dashboards.sectionsHint' | translate }}</p>
@@ -141,35 +152,138 @@
                 }
               </div>
             </div>
-            @if (s.panel.viz.type === 'text') {
-              <label class="pvx-field"><span>{{ 'dashboards.text' | translate }}</span>
-                <textarea class="pvx-input area" [ngModel]="s.panel.viz.text" (ngModelChange)="updatePanel(s.panel.id, {}, { text: $event })" maxlength="2000"></textarea></label>
-            } @else {
-              <label class="pvx-field"><span>{{ 'dashboards.query' | translate }}</span>
-                <select class="pvx-select" [ngModel]="s.panel.queryId" (ngModelChange)="updatePanel(s.panel.id, { queryId: $event })">
-                  @for (q of savedQueries(); track q.id) { <option [value]="q.id">{{ q.name }} · {{ q.datasource.name }}</option> }
-                </select>
-                @if (!savedQueries().length) { <small><a routerLink="/queries">{{ 'dashboards.makeQuery' | translate }}</a></small> }
-              </label>
-              @if (s.panel.viz.type !== 'table') {
-                <label class="pvx-field"><span>{{ 'dashboards.valueColumn' | translate }}</span>
-                  <input class="pvx-input" [ngModel]="s.panel.viz.value" (ngModelChange)="updatePanel(s.panel.id, {}, { value: $event })"
-                    [placeholder]="'dashboards.auto' | translate" maxlength="100" /></label>
+            @switch (s.panel.viz.type) {
+              @case ('text') {
+                <label class="pvx-field"><span>{{ 'dashboards.text' | translate }}</span>
+                  <textarea class="pvx-input area" [ngModel]="s.panel.viz.text" (ngModelChange)="updatePanel(s.panel.id, {}, { text: $event })" maxlength="2000"></textarea></label>
               }
-              @if (s.panel.viz.type === 'bar' || s.panel.viz.type === 'line' || s.panel.viz.type === 'pie') {
-                <label class="pvx-field"><span>{{ 'dashboards.labelColumn' | translate }}</span>
-                  <input class="pvx-input" [ngModel]="s.panel.viz.label" (ngModelChange)="updatePanel(s.panel.id, {}, { label: $event })"
-                    [placeholder]="'dashboards.auto' | translate" maxlength="100" /></label>
-              }
-              @if (s.panel.viz.type === 'kpi') {
-                <label class="pvx-field"><span>{{ 'dashboards.goodWhen' | translate }}</span>
-                  <select class="pvx-select" [ngModel]="s.panel.viz.goodWhen ?? ''" (ngModelChange)="updatePanel(s.panel.id, {}, { goodWhen: $event || undefined })">
-                    <option value="">{{ 'dashboards.goodNeutral' | translate }}</option>
-                    <option value="up">{{ 'dashboards.goodUp' | translate }}</option>
-                    <option value="down">{{ 'dashboards.goodDown' | translate }}</option>
+              @case ('image') {
+                <label class="pvx-field"><span>{{ 'dashboards.image.url' | translate }}</span>
+                  <input class="pvx-input" type="url" inputmode="url" [ngModel]="s.panel.viz.src?.startsWith('data:') ? '' : s.panel.viz.src"
+                    (ngModelChange)="updatePanel(s.panel.id, {}, { src: $event })" maxlength="2000" placeholder="https://"
+                    [attr.aria-describedby]="'img-hint-' + s.panel.id" />
+                  <small [id]="'img-hint-' + s.panel.id">{{ 'dashboards.image.urlHint' | translate }}</small></label>
+                <div class="pvx-field">
+                  <span>{{ 'dashboards.image.upload' | translate }}</span>
+                  <input #imgFile type="file" class="pvx-sr-only" accept="image/png,image/jpeg,image/webp,image/gif" (change)="uploadImage(s.panel.id, imgFile)"
+                    [attr.aria-label]="'dashboards.image.upload' | translate" />
+                  <button type="button" class="pvx-btn small" (click)="imgFile.click()">{{ 'dashboards.image.choose' | translate }}</button>
+                  @if (s.panel.viz.src?.startsWith('data:')) { <small>{{ 'dashboards.image.uploaded' | translate }}</small> }
+                </div>
+                <label class="pvx-field"><span>{{ 'dashboards.image.alt' | translate }} <abbr [title]="'common.required' | translate">*</abbr></span>
+                  <input class="pvx-input" required aria-required="true" [ngModel]="s.panel.viz.alt" (ngModelChange)="updatePanel(s.panel.id, {}, { alt: $event })" maxlength="300"
+                    [attr.aria-invalid]="!s.panel.viz.alt" />
+                  <small>{{ 'dashboards.image.altHint' | translate }}</small></label>
+                <label class="pvx-field"><span>{{ 'dashboards.image.fit' | translate }}</span>
+                  <select class="pvx-select" [ngModel]="s.panel.viz.fit ?? 'contain'" (ngModelChange)="updatePanel(s.panel.id, {}, { fit: $event === 'cover' ? 'cover' : undefined })">
+                    <option value="contain">{{ 'dashboards.image.contain' | translate }}</option>
+                    <option value="cover">{{ 'dashboards.image.cover' | translate }}</option>
                   </select></label>
-                <label class="pvx-field"><span>{{ 'dashboards.unit' | translate }}</span>
-                  <input class="pvx-input" [ngModel]="s.panel.viz.unit" (ngModelChange)="updatePanel(s.panel.id, {}, { unit: $event })" maxlength="8" placeholder="%, ₹" /></label>
+              }
+              @case ('iframe') {
+                <label class="pvx-field"><span>{{ 'dashboards.iframe.url' | translate }}</span>
+                  <input class="pvx-input" type="url" inputmode="url" [ngModel]="s.panel.viz.url" (ngModelChange)="updatePanel(s.panel.id, {}, { url: $event })"
+                    maxlength="2000" placeholder="https://" [attr.aria-invalid]="!!s.panel.viz.url && !embedAllowed(s.panel.viz.url)" /></label>
+                @if (embedDomains().length) {
+                  <p class="hint">{{ 'dashboards.iframe.allowed' | translate: { domains: embedDomains().join(', ') } }}</p>
+                } @else {
+                  <p class="hint">{{ 'dashboards.iframe.noneAllowed' | translate }}
+                    @if (auth.can('settings:write')) { <a routerLink="/admin/settings">{{ 'dashboards.iframe.manage' | translate }}</a> }</p>
+                }
+                @if (s.panel.viz.url && !embedAllowed(s.panel.viz.url)) { <p class="hint warn" role="alert">{{ 'dashboards.iframe.blocked' | translate }}</p> }
+              }
+              @default {
+                <label class="pvx-field"><span>{{ 'dashboards.query' | translate }}</span>
+                  <select class="pvx-select" [ngModel]="s.panel.queryId" (ngModelChange)="updatePanel(s.panel.id, { queryId: $event })">
+                    @for (q of savedQueries(); track q.id) { <option [value]="q.id">{{ q.name }} · {{ q.datasource.name }}</option> }
+                  </select>
+                  @if (!savedQueries().length) { <small><a routerLink="/queries">{{ 'dashboards.makeQuery' | translate }}</a></small> }
+                </label>
+                @if (s.panel.viz.type !== 'table') {
+                  <label class="pvx-field"><span>{{ 'dashboards.valueColumn' | translate }}</span>
+                    <input class="pvx-input" [ngModel]="s.panel.viz.value" (ngModelChange)="updatePanel(s.panel.id, {}, { value: $event })"
+                      [placeholder]="'dashboards.auto' | translate" maxlength="100" /></label>
+                }
+                @if (isChart(s.panel.viz.type) && s.panel.viz.type !== 'gauge') {
+                  <label class="pvx-field"><span>{{ (s.panel.viz.type === 'heatmap' ? 'dashboards.heatX' : 'dashboards.labelColumn') | translate }}</span>
+                    <input class="pvx-input" [ngModel]="s.panel.viz.label" (ngModelChange)="updatePanel(s.panel.id, {}, { label: $event })"
+                      [placeholder]="'dashboards.auto' | translate" maxlength="100" /></label>
+                }
+                @if (s.panel.viz.type === 'heatmap') {
+                  <label class="pvx-field"><span>{{ 'dashboards.heatY' | translate }}</span>
+                    <input class="pvx-input" [ngModel]="s.panel.viz.column" (ngModelChange)="updatePanel(s.panel.id, {}, { column: $event })"
+                      [placeholder]="'dashboards.auto' | translate" maxlength="100" /></label>
+                }
+                @if (s.panel.viz.type === 'bar' || s.panel.viz.type === 'line' || s.panel.viz.type === 'area') {
+                  <label class="pvx-field"><span>{{ 'dashboards.series' | translate }}</span>
+                    <input class="pvx-input" [ngModel]="seriesText(s.panel.viz.series)" (ngModelChange)="setSeries(s.panel.id, $event)" maxlength="400"
+                      [placeholder]="'dashboards.seriesPlaceholder' | translate" />
+                    <small>{{ 'dashboards.seriesHint' | translate }}</small></label>
+                }
+                @if (s.panel.viz.type === 'bar' || s.panel.viz.type === 'area') {
+                  <label class="pvx-check"><input type="checkbox" [ngModel]="!!s.panel.viz.stacked" (ngModelChange)="updatePanel(s.panel.id, {}, { stacked: $event || undefined })" />
+                    <span>{{ 'dashboards.stacked' | translate }}</span></label>
+                }
+                @if (s.panel.viz.type === 'bar') {
+                  <label class="pvx-check"><input type="checkbox" [ngModel]="!!s.panel.viz.horizontal" (ngModelChange)="updatePanel(s.panel.id, {}, { horizontal: $event || undefined })" />
+                    <span>{{ 'dashboards.horizontal' | translate }}</span></label>
+                }
+                @if (s.panel.viz.type === 'gauge') {
+                  <div class="pair">
+                    <label class="pvx-field"><span>{{ 'dashboards.min' | translate }}</span>
+                      <input class="pvx-input" type="number" [ngModel]="s.panel.viz.min" (ngModelChange)="updatePanel(s.panel.id, {}, { min: numOrUndefined($event) })" placeholder="0" /></label>
+                    <label class="pvx-field"><span>{{ 'dashboards.max' | translate }}</span>
+                      <input class="pvx-input" type="number" [ngModel]="s.panel.viz.max" (ngModelChange)="updatePanel(s.panel.id, {}, { max: numOrUndefined($event) })" placeholder="100" /></label>
+                  </div>
+                }
+                @if (s.panel.viz.type === 'kpi') {
+                  <label class="pvx-field"><span>{{ 'dashboards.goodWhen' | translate }}</span>
+                    <select class="pvx-select" [ngModel]="s.panel.viz.goodWhen ?? ''" (ngModelChange)="updatePanel(s.panel.id, {}, { goodWhen: $event || undefined })">
+                      <option value="">{{ 'dashboards.goodNeutral' | translate }}</option>
+                      <option value="up">{{ 'dashboards.goodUp' | translate }}</option>
+                      <option value="down">{{ 'dashboards.goodDown' | translate }}</option>
+                    </select></label>
+                }
+                @if (s.panel.viz.type !== 'table') {
+                  <div class="pair">
+                    <label class="pvx-field"><span>{{ 'dashboards.unit' | translate }}</span>
+                      <input class="pvx-input" [ngModel]="s.panel.viz.unit" (ngModelChange)="updatePanel(s.panel.id, {}, { unit: $event })" maxlength="8" placeholder="%, ₹" /></label>
+                    <label class="pvx-field"><span>{{ 'dashboards.numberFormat' | translate }}</span>
+                      <select class="pvx-select" [ngModel]="s.panel.viz.numberFormat ?? 'compact'" (ngModelChange)="updatePanel(s.panel.id, {}, { numberFormat: $event === 'full' ? 'full' : undefined })">
+                        <option value="compact">{{ 'dashboards.formatCompact' | translate }}</option>
+                        <option value="full">{{ 'dashboards.formatFull' | translate }}</option>
+                      </select></label>
+                  </div>
+                }
+                @if (isChart(s.panel.viz.type) && s.panel.viz.type !== 'gauge' && s.panel.viz.type !== 'heatmap') {
+                  <label class="pvx-field"><span>{{ 'dashboards.palette' | translate }}</span>
+                    <select class="pvx-select" [ngModel]="s.panel.viz.palette ?? 'brand'" (ngModelChange)="updatePanel(s.panel.id, {}, { palette: $event === 'safe' ? 'safe' : undefined })">
+                      <option value="brand">{{ 'dashboards.paletteBrand' | translate }}</option>
+                      <option value="safe">{{ 'dashboards.paletteSafe' | translate }}</option>
+                    </select></label>
+                }
+                @if (s.panel.viz.type !== 'pie' && s.panel.viz.type !== 'donut') {
+                  <fieldset class="thresholds">
+                    <legend>{{ 'dashboards.thresholds' | translate }}</legend>
+                    <p class="hint">{{ 'dashboards.thresholdsHint' | translate }}</p>
+                    @for (t of s.panel.viz.thresholds ?? []; track $index; let i = $index) {
+                      <div class="threshold">
+                        <span class="from">{{ 'dashboards.from' | translate }}</span>
+                        <input class="pvx-input" type="number" [ngModel]="t.value" [attr.aria-label]="'dashboards.thresholdValue' | translate: { n: i + 1 }"
+                          (ngModelChange)="setThreshold(s.panel.id, s.panel.viz.thresholds!, i, { value: +$event })" />
+                        <select class="pvx-select" [ngModel]="t.tone" [attr.aria-label]="'dashboards.thresholdTone' | translate: { n: i + 1 }"
+                          (ngModelChange)="setThreshold(s.panel.id, s.panel.viz.thresholds!, i, { tone: $event })">
+                          @for (tone of thresholdTones; track tone) { <option [value]="tone">{{ 'dashboards.tone.' + tone | translate }}</option> }
+                        </select>
+                        <button type="button" class="pvx-btn small ghost" (click)="removeThreshold(s.panel.id, s.panel.viz.thresholds!, i)"
+                          [attr.aria-label]="'dashboards.removeThreshold' | translate: { n: i + 1 }"><pvx-icon name="close" [size]="14" /></button>
+                      </div>
+                    }
+                    @if ((s.panel.viz.thresholds?.length ?? 0) < maxThresholds) {
+                      <button type="button" class="pvx-btn small" (click)="addThreshold(s.panel.id, s.panel.viz.thresholds)"><pvx-icon name="plus" [size]="14" />{{ 'dashboards.addThreshold' | translate }}</button>
+                    }
+                  </fieldset>
+                }
               }
             }
             <button type="button" class="pvx-btn danger small" (click)="removePanel(s.panel.id)">{{ 'dashboards.removePanel' | translate }}</button>
