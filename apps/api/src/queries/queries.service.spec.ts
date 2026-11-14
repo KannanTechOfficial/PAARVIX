@@ -70,7 +70,7 @@ describe('QueriesService', () => {
 
   it('saving SQL needs datasources:query, on create and on update', async () => {
     const s = setup();
-    const sql = { name: 'Q', datasourceId: 'd1', kind: 'sql' as const, sql: 'select 1' };
+    const sql = { name: 'Query', datasourceId: 'd1', kind: 'sql' as const, sql: 'select 1' };
     await expect(s.service.create(sql, builderOnly)).rejects.toThrow(/cannot save SQL/);
     await expect(s.service.update('q1', sql, builderOnly)).rejects.toThrow(/cannot save SQL/);
     await expect(s.service.create({ ...sql, visibility: 'shared' }, analyst)).resolves.toMatchObject({ visibility: 'shared', kind: 'sql' });
