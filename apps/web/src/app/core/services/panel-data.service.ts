@@ -8,7 +8,9 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, catchError, from, of, switchMap, tap, throwError } from 'rxjs';
+import type { FilterValues } from '@paarvix/shared';
 import { DashboardsApiService, type PanelResult } from './dashboards-api.service';
+import { ShareApiService, type ShareAccess } from './share-api.service';
 
 export interface PanelData extends PanelResult {
   /** True when the network failed and this is the last copy kept on the device. */
@@ -24,14 +26,17 @@ const CACHE = 'paarvix-panel-data';
 @Injectable({ providedIn: 'root' })
 export class PanelDataService {
   private readonly api = inject(DashboardsApiService);
+  private readonly shareApi = inject(ShareApiService);
 
-  private key(dashboardId: string, panelId: string, as: string | null) {
-    return `/__paarvix/panel/${encodeURIComponent(dashboardId)}/${encodeURIComponent(panelId)}?as=${encodeURIComponent(as ?? '')}`;
+  private key(dashboardId: string, panelId: string, as: string | null, filters: FilterValues) {
+    return `/__paarvix/panel/${encodeURIComponent(dashboardId)}/${encodeURIComponent(panelId)}?as=${encodeURIComponent(as ?? '')}&f=${encodeURIComponent(JSON.stringify(filters))}`;
   }
 
-  load(dashboardId: string, panelId: string, as: string | null): Observable<PanelData> {
-    const key = this.key(dashboardId, panelId, as);
-    return this.api.panelData(dashboardId, panelId, as).pipe(
+  /** `share` set: the panel is loaded through a share link, without signing in, and nothing is kept on the device. */
+  load(dashboardId: string, panelId: string, as: string | null, filters: FilterValues = {}, share: ShareAccess | null = null): Observable<PanelData> {
+    if (share) return this.shareApi.panelData(share, panelId, filters);
+    const key = this.key(dashboardId, panelId, as, filters);
+    return this.api.panelData(dashboardId, panelId, as, filters).pipe(
       tap((r) => void this.store(key, r)),
       catchError((e: unknown) => {
         // Only a network failure falls back; a refusal or a query error must be shown as it is.

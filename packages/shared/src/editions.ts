@@ -37,6 +37,9 @@ export const FEATURES = {
   'rows.rules': { edition: 'community', label: 'Row rules: each person sees only their own rows', built: true },
   'panels.export': { edition: 'community', label: 'Download panels as PNG, CSV and Excel, and a dashboard as a picture', built: true },
   'panels.embed': { edition: 'community', label: 'Image panels, and web pages from sites the admin allows', built: true },
+  'dashboards.filters': { edition: 'community', label: 'Dashboard filters: date ranges, dropdowns, cascading', built: true },
+  'dashboards.share': { edition: 'community', label: 'Share links: public, password, expiring, embed on allowed sites', built: true },
+  'onboarding.wizard': { edition: 'community', label: 'First-run wizard with a sample College dashboard', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

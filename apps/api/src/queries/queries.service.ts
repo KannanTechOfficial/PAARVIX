@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
 import { assertSpecShape } from '../datasources/query-compiler';
+import { bindSqlFilters } from '../dashboards/filters';
 import { type AuthUser, can, toSecurityContext } from '../access/auth-user';
 
 export type QueryKind = 'builder' | 'sql';
@@ -59,9 +60,15 @@ export class QueriesService {
     const ctx = toSecurityContext(user);
     const started = Date.now();
     try {
-      const result = q.kind === 'sql'
-        ? await this.datasources.query(q.datasourceId, q.sql!, [], ctx)
-        : await this.datasources.data(q.datasourceId, q.spec!, ctx);
+      let result;
+      if (q.kind === 'sql') {
+        // Dashboard filter placeholders ({{name}}) run here as "nothing chosen", always as bound parameters.
+        const ds = await this.prisma.datasource.findUnique({ where: { id: q.datasourceId }, select: { type: true } });
+        const bound = bindSqlFilters(q.sql!, [], {}, ds?.type === 'mysql' ? 'mysql' : 'postgres', true);
+        result = await this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
+      } else {
+        result = await this.datasources.data(q.datasourceId, q.spec!, ctx);
+      }
       const durationMs = Date.now() - started;
       await this.remember(user.id, q, result.rows.length, durationMs, null);
       return { ...result, durationMs };

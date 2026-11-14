@@ -10,7 +10,8 @@ import {
   viewChild, viewChildren,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
-import { type DashboardConfig, type DashboardPanel, type DashboardSection, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
+import { type DashboardConfig, type DashboardPanel, type DashboardSection, type FilterValues, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
+import type { ShareAccess } from '../../../core/services/share-api.service';
 import type { PanelData } from '../../../core/services/panel-data.service';
 import { IconComponent } from '../../../core/ui/icon.component';
 import { formatCell, isNumeric } from '../../../core/charts/format';
@@ -48,6 +49,8 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly config = input.required<DashboardConfig | null>();
   readonly asRole = input<string | null>(null);
   readonly refreshKey = input(0);
+  readonly filters = input<FilterValues>({});
+  readonly share = input<ShareAccess | null>(null);
   readonly refresh = output<void>();
 
   private readonly host = inject(ElementRef<HTMLElement>);

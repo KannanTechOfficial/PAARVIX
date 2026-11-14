@@ -82,7 +82,7 @@ export class SetupComponent {
     this.error.set('');
 
     this.auth.setup({ email: this.email, name: this.name, password: this.password }).subscribe({
-      next: () => this.router.navigate(['/dashboards']),
+      next: () => this.router.navigate(['/welcome']),
       error: (err) => {
         this.error.set(err.error?.message || 'Setup failed');
         this.loading.set(false);

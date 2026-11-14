@@ -7,7 +7,7 @@
 
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import type { DashboardConfig, QueryResult } from '@paarvix/shared';
+import type { DashboardConfig, FilterValues, QueryResult, ShareLinkInput, ShareLinkView } from '@paarvix/shared';
 
 export interface DashboardItem {
   id: string;
@@ -52,9 +52,18 @@ export class DashboardsApiService {
     return this.http.put<DashboardItem>(`/api/dashboards/${encodeURIComponent(id)}`, body);
   }
   remove(id: string) { return this.http.delete(`/api/dashboards/${encodeURIComponent(id)}`); }
-  panelData(id: string, panelId: string, asRole?: string | null) {
-    return this.http.post<PanelResult>(`/api/dashboards/${encodeURIComponent(id)}/panels/${encodeURIComponent(panelId)}/data`, {}, { params: this.params(asRole) });
+  panelData(id: string, panelId: string, asRole?: string | null, filters?: FilterValues) {
+    return this.http.post<PanelResult>(`/api/dashboards/${encodeURIComponent(id)}/panels/${encodeURIComponent(panelId)}/data`, { filters: filters ?? {} }, { params: this.params(asRole) });
   }
+  filterOptions(id: string, filterId: string, asRole?: string | null, filters?: FilterValues) {
+    return this.http.post<{ options: string[] }>(`/api/dashboards/${encodeURIComponent(id)}/filters/${encodeURIComponent(filterId)}/options`, { filters: filters ?? {} }, { params: this.params(asRole) });
+  }
+  shares(id: string) { return this.http.get<ShareLinkView[]>(`/api/dashboards/${encodeURIComponent(id)}/shares`); }
+  createShare(id: string, body: ShareLinkInput) { return this.http.post<ShareLinkView>(`/api/dashboards/${encodeURIComponent(id)}/shares`, body); }
+  updateShare(id: string, linkId: string, body: ShareLinkInput & { removePassword?: boolean }) {
+    return this.http.patch<ShareLinkView>(`/api/dashboards/${encodeURIComponent(id)}/shares/${encodeURIComponent(linkId)}`, body);
+  }
+  revokeShare(id: string, linkId: string) { return this.http.delete(`/api/dashboards/${encodeURIComponent(id)}/shares/${encodeURIComponent(linkId)}`); }
   setRoleHome(roleId: string, body: { homeDashboardId: string | null; lockToHome: boolean }) {
     return this.http.patch(`/api/roles/${encodeURIComponent(roleId)}/home`, body);
   }

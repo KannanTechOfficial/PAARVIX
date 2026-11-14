@@ -84,3 +84,6 @@ h1 { font: 700 clamp(36px, 3.2vw, 64px)/1.1 var(--pvx-font-brand); letter-spacin
 :host(.idle) .controls { opacity: 0; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { .progress span, .controls { transition: none; } }
+
+/* The filters in force, so the room knows what the numbers cover. */
+.filters { margin: 0; font-size: clamp(18px, 1.4vw, 28px); opacity: 0.8; }

@@ -25,6 +25,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/dashboards/tv/tv.component').then((m) => m.TvComponent),
   },
   {
+    // A share link: read-only, no sign-in. The server checks the token on every request.
+    path: 's/:token',
+    loadComponent: () => import('./features/dashboards/share/share-view.component').then((m) => m.ShareViewComponent),
+  },
+  {
     path: 'setup',
     canActivate: [setupGuard],
     loadComponent: () =>
@@ -39,6 +44,11 @@ export const routes: Routes = [
     canActivateChild: [authGuard],
     children: [
       { path: 'home', canActivate: [homeRedirect], children: [] },
+      {
+        // First run: try the sample, upload Excel, or connect a database.
+        path: 'welcome',
+        loadComponent: () => import('./features/welcome/welcome.component').then((m) => m.WelcomeComponent),
+      },
       {
         path: 'account',
         loadComponent: () => import('./features/account/account.component').then((m) => m.AccountComponent),
