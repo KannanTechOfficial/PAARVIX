@@ -15,6 +15,7 @@ import { requireSecret } from './require-secret';
 import { JwtStrategy } from './jwt.strategy';
 import { GoogleService } from './google.service';
 import { LoginThrottleService } from './login-throttle.service';
+import { TwoFactorService } from './two-factor.service';
 
 @Module({
   imports: [
@@ -31,7 +32,7 @@ import { LoginThrottleService } from './login-throttle.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, GoogleService, LoginThrottleService],
-  exports: [AuthService],
+  providers: [AuthService, JwtStrategy, GoogleService, LoginThrottleService, TwoFactorService],
+  exports: [AuthService, TwoFactorService],
 })
 export class AuthModule {}

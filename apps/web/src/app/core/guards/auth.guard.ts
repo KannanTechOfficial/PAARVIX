@@ -22,6 +22,10 @@ export const authGuard: CanActivateFn = (_route, state) => {
       if (user.locked && user.homeDashboardId && !state.url.startsWith(`/d/${user.homeDashboardId}`) && !state.url.startsWith('/account')) {
         return router.createUrlTree(['/d', user.homeDashboardId]);
       }
+      // The organisation requires two-step sign-in for admins: set it up first. The API refuses admin actions until then.
+      if (user.mustEnrolTwoFactor && !state.url.startsWith('/account')) {
+        return router.createUrlTree(['/account'], { queryParams: { twostep: 'required' } });
+      }
       return true;
     }),
   );
@@ -41,7 +45,7 @@ export const loginGuard: CanActivateFn = (route) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   // Google returns here with the token in the fragment; let the page take it.
-  if (route.fragment?.startsWith('google=')) return true;
+  if (route.fragment?.startsWith('google=') || route.fragment?.startsWith('twostep=')) return true;
   return auth.ensureUser().pipe(
     map((user) => (user ? router.parseUrl(safeReturnUrl(route.queryParamMap.get('returnUrl'))) : true)),
   );

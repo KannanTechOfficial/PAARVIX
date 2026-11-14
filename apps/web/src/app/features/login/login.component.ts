@@ -9,7 +9,7 @@ import { Component, OnInit, signal, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { AuthService, safeReturnUrl } from '../../core/services/auth.service';
+import { AuthService, needsTwoStep, safeReturnUrl } from '../../core/services/auth.service';
 
 const GOOGLE_ERRORS = ['google_state', 'google_denied', 'google_exchange', 'google_unverified', 'google_not_registered', 'google_off'];
 
@@ -36,6 +36,31 @@ const GOOGLE_ERRORS = ['google_state', 'google_denied', 'google_exchange', 'goog
           <div class="mobile-brand">
             <img src="icons/icon-192.png" alt="" width="40" height="40" />
           </div>
+          @if (challenge()) {
+            <h1>{{ 'auth.twoStep.title' | translate }}</h1>
+            <p class="sub">{{ (useRecovery() ? 'auth.twoStep.recoverySub' : 'auth.twoStep.sub') | translate }}</p>
+            @if (error()) {
+              <p class="pvx-note error" role="alert">{{ error() }}</p>
+            }
+            <form (ngSubmit)="onCode()" class="form">
+              <label class="pvx-field"><span>{{ (useRecovery() ? 'auth.twoStep.recoveryLabel' : 'auth.twoStep.codeLabel') | translate }}</span>
+                @if (useRecovery()) {
+                  <input class="pvx-input code" type="text" [(ngModel)]="code" name="code" required autocomplete="off" spellcheck="false" maxlength="11" placeholder="ABCDE-23456" />
+                } @else {
+                  <input class="pvx-input code" type="text" [(ngModel)]="code" name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" placeholder="123456" />
+                }
+              </label>
+              <button type="submit" class="pvx-btn primary submit" [disabled]="loading() || !code.trim()">
+                {{ loading() ? ('common.loading' | translate) : ('auth.twoStep.verify' | translate) }}
+              </button>
+            </form>
+            <div class="alt">
+              <button type="button" class="pvx-btn ghost small" (click)="toggleRecovery()">
+                {{ (useRecovery() ? 'auth.twoStep.useApp' : 'auth.twoStep.useRecovery') | translate }}
+              </button>
+              <button type="button" class="pvx-btn ghost small" (click)="restart()">{{ 'auth.twoStep.back' | translate }}</button>
+            </div>
+          } @else {
           <h1>{{ 'auth.welcome' | translate }}</h1>
           <p class="sub">{{ 'auth.welcomeSub' | translate }}</p>
 
@@ -60,6 +85,7 @@ const GOOGLE_ERRORS = ['google_state', 'google_denied', 'google_exchange', 'goog
               {{ loading() ? ('common.loading' | translate) : ('auth.signIn' | translate) }}
             </button>
           </form>
+          }
         </div>
       </main>
     </div>
@@ -112,6 +138,8 @@ const GOOGLE_ERRORS = ['google_state', 'google_denied', 'google_exchange', 'goog
     .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--pvx-border); }
     .form { display: flex; flex-direction: column; gap: 16px; }
     .form .pvx-input { min-height: 46px; font-size: 15px; }
+    .code { letter-spacing: .2em; font-family: var(--pvx-font-mono); font-size: 18px !important; }
+    .alt { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
     .submit { min-height: 48px; font-size: 15px; margin-top: 6px; }
   `],
 })
@@ -121,6 +149,10 @@ export class LoginComponent implements OnInit {
   error = signal('');
   loading = signal(false);
   googleEnabled = signal(false);
+  /** Set after the first step when the account has two-step sign-in. */
+  challenge = signal('');
+  useRecovery = signal(false);
+  code = '';
 
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -132,6 +164,13 @@ export class LoginComponent implements OnInit {
     // Google sends the user back with the token in the fragment. Take it, then remove it from the address bar.
     const hash = new URLSearchParams(location.hash.slice(1));
     const token = hash.get('google');
+    const twoStep = hash.get('twostep');
+    if (twoStep) {
+      // Google said yes; the account also needs a code from the authenticator app.
+      history.replaceState(null, '', location.pathname + location.search);
+      this.challenge.set(twoStep);
+      return;
+    }
     if (token) {
       history.replaceState(null, '', location.pathname);
       this.auth.acceptToken(token);
@@ -168,7 +207,14 @@ export class LoginComponent implements OnInit {
     this.error.set('');
 
     this.auth.login(this.email, this.password).subscribe({
-      next: () => {
+      next: (res) => {
+        if (needsTwoStep(res)) {
+          this.password = '';
+          this.code = '';
+          this.challenge.set(res.challenge);
+          this.loading.set(false);
+          return;
+        }
         // If the page cannot open (for example a dashboard that is no longer shared), the button must not stay stuck.
         this.router.navigateByUrl(this.returnUrl).then((ok) => { if (!ok) this.loading.set(false); }, () => this.loading.set(false));
       },
@@ -177,5 +223,35 @@ export class LoginComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  onCode() {
+    this.loading.set(true);
+    this.error.set('');
+    this.auth.completeTwoStep(this.challenge(), this.code.replace(/\s/g, '')).subscribe({
+      next: () => {
+        this.router.navigateByUrl(this.returnUrl).then((ok) => { if (!ok) this.loading.set(false); }, () => this.loading.set(false));
+      },
+      error: (err) => {
+        // An expired challenge cannot be retried: start again from the password.
+        if (err.status === 401 && /sign in again/i.test(err.error?.message ?? '')) this.challenge.set('');
+        this.error.set(err.error?.message || this.t.instant('auth.twoStep.wrong'));
+        this.code = '';
+        this.loading.set(false);
+      },
+    });
+  }
+
+  toggleRecovery() {
+    this.useRecovery.update((v) => !v);
+    this.code = '';
+    this.error.set('');
+  }
+
+  restart() {
+    this.challenge.set('');
+    this.useRecovery.set(false);
+    this.code = '';
+    this.error.set('');
   }
 }

@@ -27,6 +27,8 @@ export interface AuthUser {
   attributes: Record<string, string>;
   /** True when the role is set to show only the home dashboard. The API enforces it too. */
   locked: boolean;
+  /** Two-step sign-in with an authenticator app is on for this account. */
+  twoFactorEnabled: boolean;
   /** The server-side session this request belongs to. Set by the JWT strategy. */
   sessionId?: string;
 }

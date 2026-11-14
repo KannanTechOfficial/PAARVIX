@@ -27,6 +27,7 @@ import { JwtAuthGuard } from './auth.guard';
 import { GoogleService, GoogleSignInError } from './google.service';
 import { type AuthUser, CurrentUser } from '../access/auth-user';
 import { SessionsService, type SessionMeta } from './sessions.service';
+import { TwoFactorService } from './two-factor.service';
 
 /**
  * The refresh cookie is sent to /api/auth/* only (refresh, logout), never to data routes.
@@ -49,6 +50,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly google: GoogleService,
     private readonly sessions: SessionsService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   private setRefreshCookie(res: FastifyReply, token: string) {
@@ -95,6 +97,10 @@ export class AuthController {
     const base = this.google.publicUrl;
     try {
       const userId = await this.google.finish(query, (req as { cookies?: Record<string, string> }).cookies?.pvx_google);
+      // Google proves the email; the authenticator code is still asked for. No session exists until it is given.
+      if (await this.twoFactor.isEnabled(userId)) {
+        return res.redirect(`${base}/login#twostep=${encodeURIComponent(this.twoFactor.challenge(userId, 'google'))}`, 302);
+      }
       const result = await this.authService.issue(userId, 'google', metaOf(req));
       this.setRefreshCookie(res, result.refreshToken);
       return res.redirect(`${base}/login#google=${encodeURIComponent(result.accessToken)}`, 302);
@@ -129,8 +135,55 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto, @Req() req: FastifyRequest, @Res({ passthrough: true }) res: FastifyReply) {
     const result = await this.authService.login(dto, req.ip, metaOf(req).userAgent);
+    if ('twoFactorRequired' in result) return result;
     this.setRefreshCookie(res, result.refreshToken);
     return { accessToken: result.accessToken, user: result.user };
+  }
+
+  /** Second step of sign-in: the code from the authenticator app, or a recovery code. */
+  @Post('2fa/challenge')
+  @HttpCode(HttpStatus.OK)
+  async twoStep(@Body() body: { challenge?: string; code?: string }, @Req() req: FastifyRequest, @Res({ passthrough: true }) res: FastifyReply) {
+    const result = await this.authService.completeTwoStep(body?.challenge, body?.code, metaOf(req));
+    this.setRefreshCookie(res, result.refreshToken);
+    return { accessToken: result.accessToken, user: result.user, usedRecoveryCode: result.usedRecoveryCode };
+  }
+
+  /** Whether two-step sign-in is on for the signed-in person, and how many recovery codes are left. */
+  @Get('2fa')
+  @UseGuards(JwtAuthGuard)
+  twoFactorStatus(@CurrentUser() user: AuthUser) {
+    return this.twoFactor.status(user.id);
+  }
+
+  /** Starts setup: returns a QR code and the key to type by hand. */
+  @Post('2fa/enrol')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  enrol(@CurrentUser() user: AuthUser) {
+    return this.twoFactor.startEnrolment(user);
+  }
+
+  /** Finishes setup with the first code. Returns the ten recovery codes, shown only this once. */
+  @Post('2fa/confirm')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  confirm(@Body() body: { code?: string }, @CurrentUser() user: AuthUser) {
+    return this.twoFactor.confirmEnrolment(user, body?.code);
+  }
+
+  @Post('2fa/disable')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  disable(@Body() body: { password?: string; code?: string }, @CurrentUser() user: AuthUser) {
+    return this.twoFactor.disable(user, body?.password, body?.code);
+  }
+
+  @Post('2fa/recovery-codes')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  newRecoveryCodes(@Body() body: { code?: string }, @CurrentUser() user: AuthUser) {
+    return this.twoFactor.regenerateRecoveryCodes(user, body?.code);
   }
 
   @Post('logout')

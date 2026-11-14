@@ -25,11 +25,25 @@ export interface User {
   homeDashboardId: string | null;
   /** Sees only the home dashboard: no menu, no other pages. */
   locked: boolean;
+  /** Two-step sign-in with an authenticator app is on. */
+  twoFactorEnabled: boolean;
+  /** The organisation requires two-step sign-in for admins and this person has not set it up yet. */
+  mustEnrolTwoFactor?: boolean;
 }
 
 interface AuthResponse {
   accessToken: string;
   user: User;
+}
+
+/** The password (or Google) was right; the account has two-step sign-in, so a code comes next. */
+export interface TwoStepNeeded {
+  twoFactorRequired: true;
+  challenge: string;
+}
+
+export function needsTwoStep(res: AuthResponse | TwoStepNeeded): res is TwoStepNeeded {
+  return 'twoFactorRequired' in res && res.twoFactorRequired === true;
 }
 
 /** Only same-app paths, so a crafted ?returnUrl= can never send someone to another site. */
@@ -148,9 +162,19 @@ export class AuthService {
 
   login(email: string, password: string) {
     this.generation++;
-    return this.http.post<AuthResponse>(`${this.apiUrl}/login`, { email: email.trim(), password }).pipe(
-      tap((res) => this.handleAuth(res)),
+    return this.http.post<AuthResponse | TwoStepNeeded>(`${this.apiUrl}/login`, { email: email.trim(), password }).pipe(
+      tap((res) => {
+        if (!needsTwoStep(res)) this.handleAuth(res);
+      }),
     );
+  }
+
+  /** Second sign-in step: a 6-digit code from the authenticator app, or a recovery code. */
+  completeTwoStep(challenge: string, code: string) {
+    this.generation++;
+    return this.http
+      .post<AuthResponse & { usedRecoveryCode: boolean }>(`${this.apiUrl}/2fa/challenge`, { challenge, code: code.trim() })
+      .pipe(tap((res) => this.handleAuth(res)));
   }
 
   /** Forgets the session in this tab without calling the API. */

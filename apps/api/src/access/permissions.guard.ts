@@ -9,6 +9,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetad
 import { Reflector } from '@nestjs/core';
 import type { Permission } from '@paarvix/shared';
 import { type AuthUser, can } from './auth-user';
+import { mustEnrolTwoFactor } from '../auth/security-policy';
 
 const PERMISSIONS_KEY = 'pvx:permissions';
 const ANY_USER_KEY = 'pvx:any-user';
@@ -34,6 +35,9 @@ export class PermissionsGuard implements CanActivate {
 
     const needed = this.reflector.getAllAndOverride<Permission[] | undefined>(PERMISSIONS_KEY, targets);
     if (needed?.length) {
+      // When the organisation requires it, an administrator without two-step sign-in can only reach
+      // their own account page (under /auth, which this guard does not cover) until they turn it on.
+      if (mustEnrolTwoFactor(user)) throw new ForbiddenException('Turn on two-step sign-in in My account first. Your organisation requires it for administrators.');
       if (needed.every((p) => can(user, p))) return true;
       throw new ForbiddenException('You do not have permission for this action');
     }

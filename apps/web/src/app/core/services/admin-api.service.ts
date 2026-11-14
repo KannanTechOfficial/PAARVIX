@@ -33,6 +33,8 @@ export interface AdminUser {
   homeDashboardId: string | null;
   attributes: Record<string, string>;
   createdAt: string;
+  /** Two-step sign-in is on. */
+  totpEnabled: boolean;
   assignedRole: RoleRef | null;
 }
 
@@ -72,7 +74,8 @@ export interface ConnectorInfo { type: string; supportsRawSql: boolean; secretFi
 
 export interface ThemeTokens { primary: string; accent: string; warn: string; radius: number; density: 'comfortable' | 'compact' }
 export interface OrgSettings { name: string; defaultLanguage: 'en' | 'ta' }
-export interface AppSettings { org: OrgSettings; theme: ThemeTokens }
+export interface SecuritySettings { requireAdminTwoFactor: boolean }
+export interface AppSettings { org: OrgSettings; theme: ThemeTokens; security: SecuritySettings }
 
 /** Turns an API error into the message the server wrote for people. */
 export function errorText(err: unknown, fallback = 'Something went wrong'): string {
@@ -113,6 +116,11 @@ export class AdminApiService {
     return this.http.post<{ ended: number }>(`/api/users/${encodeURIComponent(id)}/sessions/revoke`, {});
   }
 
+  /** Turns off two-step sign-in for someone who lost their phone and recovery codes. */
+  resetTwoFactor(id: string) {
+    return this.http.post<{ reset: string }>(`/api/users/${encodeURIComponent(id)}/two-factor/reset`, {});
+  }
+
   setPassword(id: string, password: string) {
     return this.http.post(`/api/users/${encodeURIComponent(id)}/password`, { password });
   }
@@ -138,6 +146,6 @@ export class AdminApiService {
   connectors() { return this.http.get<ConnectorInfo[]>('/api/datasources/connectors'); }
 
   settings() { return this.http.get<AppSettings>('/api/settings'); }
-  saveSettings(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens> }) { return this.http.patch<AppSettings>('/api/settings', body); }
+  saveSettings(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecuritySettings> }) { return this.http.patch<AppSettings>('/api/settings', body); }
   resetTheme() { return this.http.post<AppSettings>('/api/settings/theme/reset', {}); }
 }

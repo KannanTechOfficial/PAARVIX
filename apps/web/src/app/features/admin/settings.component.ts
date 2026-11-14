@@ -56,6 +56,17 @@ function contrastWithWhite(hex: string): number {
           }
         </form>
 
+        @if (auth.isSuperAdmin()) {
+          <section class="pvx-panel section" aria-labelledby="security-h">
+            <h2 id="security-h">{{ 'admin.settings.security' | translate }}</h2>
+            <label class="check">
+              <input type="checkbox" [checked]="requireAdminTwoFactor()" (change)="saveSecurity($any($event.target))" [disabled]="busy()" />
+              <span>{{ 'admin.settings.requireAdminTwoStep' | translate }}</span>
+            </label>
+            <p class="hint">{{ 'admin.settings.requireAdminTwoStepHint' | translate }}</p>
+          </section>
+        }
+
         <form class="pvx-panel section" (ngSubmit)="saveTheme()">
           <h2>{{ 'admin.settings.theme' | translate }}</h2>
           <p class="hint">{{ 'admin.settings.themeHint' | translate }}</p>
@@ -109,6 +120,7 @@ function contrastWithWhite(hex: string): number {
   styles: [`
     .section { padding: 20px 24px; margin-bottom: 20px; }
     h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+    .check { display: flex; gap: 10px; align-items: center; font-weight: 600; margin-bottom: 12px; }
     .hint { color: var(--pvx-text-muted); font-size: 14px; margin: -8px 0 16px; max-width: 70ch; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 20px; }
     .theme { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; }
@@ -134,7 +146,7 @@ function contrastWithWhite(hex: string): number {
 })
 export class AdminSettingsComponent implements OnInit {
   private readonly api = inject(AdminApiService);
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private readonly themeService = inject(ThemeService);
   private readonly t = inject(TranslateService);
 
@@ -152,6 +164,7 @@ export class AdminSettingsComponent implements OnInit {
   readonly lowContrast = computed(() => !this.invalid() && this.contrast() < 4.5);
 
   org: OrgSettings = { name: '', defaultLanguage: 'en' };
+  readonly requireAdminTwoFactor = signal(false);
 
   ngOnInit() {
     this.api.settings().subscribe({
@@ -162,6 +175,7 @@ export class AdminSettingsComponent implements OnInit {
 
   private take(s: AppSettings) {
     this.org = { ...s.org };
+    this.requireAdminTwoFactor.set(!!s.security?.requireAdminTwoFactor);
     this.theme.set({ ...s.theme });
     this.themeService.orgName.set(s.org.name);
     this.themeService.applyTokens(s.theme);
@@ -195,6 +209,20 @@ export class AdminSettingsComponent implements OnInit {
   saveOrg() {
     this.busy.set(true);
     this.api.saveSettings({ org: { name: this.org.name.trim(), defaultLanguage: this.org.defaultLanguage } }).subscribe(this.result(this.t.instant('admin.settings.savedOrg')));
+  }
+
+  saveSecurity(box: HTMLInputElement) {
+    const requireAdminTwoFactor = box.checked;
+    this.busy.set(true);
+    this.api.saveSettings({ security: { requireAdminTwoFactor } }).subscribe({
+      ...this.result(this.t.instant('admin.settings.savedSecurity')),
+      error: (e: unknown) => {
+        this.busy.set(false);
+        this.notice.set('');
+        this.error.set(errorText(e));
+        box.checked = !requireAdminTwoFactor; // the server refused: show the rule as it still is
+      },
+    });
   }
 
   saveTheme() {

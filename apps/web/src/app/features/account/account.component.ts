@@ -9,6 +9,8 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { HttpClient } from '@angular/common/http';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
+import { TwoStepComponent } from './two-step.component';
+import { formatDateTime } from '../../core/charts/format';
 
 interface SessionRow {
   id: string;
@@ -43,15 +45,14 @@ export function describeDevice(ua: string | null): string | null {
   return browser ?? os ?? ua.slice(0, 60);
 }
 
-const fmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-/** DD-MM-YYYY, h:mm am/pm, the Paarvix date style. */
-const when = { format: (d: Date) => fmt.format(d).replace(/\//g, '-') };
+/** DD-MM-YYYY, hh:mm am/pm, the Paarvix date style. */
+const when = { format: (d: Date) => formatDateTime(d) };
 
 @Component({
   selector: 'pvx-account',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, TwoStepComponent],
   template: `
     <div class="page">
       <header class="pvx-page-head">
@@ -63,6 +64,8 @@ const when = { format: (d: Date) => fmt.format(d).replace(/\//g, '-') };
 
       @if (error()) { <p class="pvx-note error" role="alert">{{ error() }}</p> }
       @if (notice()) { <p class="pvx-note ok" role="status">{{ notice() }}</p> }
+
+      <pvx-two-step [required]="!!auth.user()?.mustEnrolTwoFactor" />
 
       <section class="pvx-panel devices" aria-labelledby="devices-h">
         <div class="head">

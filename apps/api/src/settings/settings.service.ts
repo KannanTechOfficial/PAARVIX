@@ -5,10 +5,11 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { type AuthUser, can } from '../access/auth-user';
 import { FeaturesService } from '../access/features.service';
+import { DEFAULT_SECURITY, type SecurityPolicy, securityPolicy } from '../auth/security-policy';
 
 /** Theme layer 1: tokens only. No CSS, no scripts, no URLs. */
 export interface ThemeTokens {
@@ -37,11 +38,22 @@ export const DEFAULT_ORG: OrgSettings = { name: 'Paarvix', defaultLanguage: 'en'
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 @Injectable()
-export class SettingsService {
+export class SettingsService implements OnModuleInit {
+  private readonly logger = new Logger(SettingsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly features: FeaturesService,
   ) {}
+
+  /** Loads the sign-in rules into memory, where the permissions guard reads them. */
+  async onModuleInit() {
+    try {
+      securityPolicy.set(await this.read('security', DEFAULT_SECURITY));
+    } catch (e) {
+      this.logger.warn(`Security settings not loaded yet: ${(e as Error).message}`);
+    }
+  }
 
   private async read<T>(key: string, fallback: T): Promise<T> {
     const row = await this.prisma.setting.findUnique({ where: { key } });
@@ -54,7 +66,11 @@ export class SettingsService {
 
   /** Readable by every signed-in user, since the app needs the theme and name to draw itself. */
   async getAll() {
-    return { org: await this.read('org', DEFAULT_ORG), theme: await this.read('theme', DEFAULT_THEME) };
+    return {
+      org: await this.read('org', DEFAULT_ORG),
+      theme: await this.read('theme', DEFAULT_THEME),
+      security: await this.read('security', DEFAULT_SECURITY),
+    };
   }
 
   private cleanOrg(input: Partial<OrgSettings>, base: OrgSettings): OrgSettings {
@@ -91,8 +107,8 @@ export class SettingsService {
     return out;
   }
 
-  async update(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens> }, user: AuthUser) {
-    const unknown = Object.keys(body ?? {}).filter((k) => k !== 'org' && k !== 'theme');
+  async update(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecurityPolicy> }, user: AuthUser) {
+    const unknown = Object.keys(body ?? {}).filter((k) => k !== 'org' && k !== 'theme' && k !== 'security');
     if (unknown.length) throw new BadRequestException(`Unknown setting: ${unknown[0].slice(0, 40)}`);
     const current = await this.getAll();
 
@@ -104,6 +120,20 @@ export class SettingsService {
       if (!can(user, 'theme:write')) throw new ForbiddenException('You cannot change the theme');
       this.features.assertEnabled('theme.custom');
       await this.write('theme', this.cleanTheme(body.theme, current.theme));
+    }
+    if (body.security) {
+      // Only a Super Admin sets sign-in rules, and only once their own account would pass them.
+      if (!user.isSuperAdmin) throw new ForbiddenException('Only a Super Admin can change sign-in rules');
+      const next: SecurityPolicy = { ...current.security };
+      if (body.security.requireAdminTwoFactor !== undefined) {
+        if (typeof body.security.requireAdminTwoFactor !== 'boolean') throw new BadRequestException('requireAdminTwoFactor must be true or false');
+        if (body.security.requireAdminTwoFactor && !user.twoFactorEnabled) {
+          throw new BadRequestException('Turn on two-step sign-in for your own account first, in My account.');
+        }
+        next.requireAdminTwoFactor = body.security.requireAdminTwoFactor;
+      }
+      await this.write('security', next);
+      securityPolicy.set(next);
     }
     return this.getAll();
   }

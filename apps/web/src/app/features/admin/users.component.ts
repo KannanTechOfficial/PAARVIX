@@ -129,6 +129,7 @@ const emptyDraft = (roleId = ''): Draft => ({ name: '', email: '', password: '',
                 <td>
                   @if (u.isActive) { <span class="pvx-tag ok">{{ 'admin.users.active' | translate }}</span> }
                   @else { <span class="pvx-tag">{{ 'admin.users.inactive' | translate }}</span> }
+                  @if (u.totpEnabled) { <span class="pvx-tag ok">{{ 'admin.users.twoStepOn' | translate }}</span> }
                 </td>
                 @if (canWrite()) {
                   <td class="end">
@@ -145,6 +146,10 @@ const emptyDraft = (roleId = ''): Draft => ({ name: '', email: '', password: '',
                         <button class="pvx-btn small ghost" type="button" (click)="startReset(u)">{{ 'admin.users.resetPassword' | translate }}</button>
                         <button class="pvx-btn small ghost" type="button" (click)="signOutEverywhere(u)" [disabled]="busy()"
                           [attr.title]="'admin.users.signOutEverywhereHint' | translate">{{ 'admin.users.signOutEverywhere' | translate }}</button>
+                        @if (u.totpEnabled) {
+                          <button class="pvx-btn small ghost" type="button" (click)="resetTwoStep(u)" [disabled]="busy()"
+                            [attr.title]="'admin.users.resetTwoStepHint' | translate">{{ 'admin.users.resetTwoStep' | translate }}</button>
+                        }
                         @if (u.id !== me()?.id) {
                           <button class="pvx-btn small" [class.danger]="u.isActive" type="button" (click)="toggleActive(u)" [disabled]="busy()">
                             {{ (u.isActive ? 'admin.users.deactivate' : 'admin.users.activate') | translate }}
@@ -330,6 +335,16 @@ export class UsersComponent implements OnInit {
     this.busy.set(true);
     this.api.revokeSessions(u.id).subscribe({
       next: (r) => this.done(this.t.instant('admin.users.signedOutEverywhere', { name: u.name, count: r.ended })),
+      error: (e) => this.fail(e),
+    });
+  }
+
+  /** For someone who lost their phone and recovery codes: they sign in with the password, then set it up again. */
+  resetTwoStep(u: AdminUser) {
+    if (!confirm(this.t.instant('admin.users.resetTwoStepConfirm', { name: u.name }))) return;
+    this.busy.set(true);
+    this.api.resetTwoFactor(u.id).subscribe({
+      next: () => this.done(this.t.instant('admin.users.twoStepReset', { name: u.name })),
       error: (e) => this.fail(e),
     });
   }
