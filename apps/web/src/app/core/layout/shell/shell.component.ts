@@ -85,13 +85,13 @@ const ADMIN_PREFIXES = ['/admin', '/datasources'];
 
         <div class="foot">
           <button class="item" type="button" (click)="palette.set(true)" aria-keyshortcuts="Control+K Meta+K"
-            [attr.title]="collapsed() ? ('palette.open_' | translate) : null" [attr.aria-label]="'palette.open_' | translate">
+            [attr.title]="collapsed() ? ('palette.open_' | translate) : null" [attr.aria-label]="collapsed() ? ('palette.open_' | translate) : null">
             <pvx-icon name="queries" />
             @if (!collapsed()) { <span>{{ 'palette.search' | translate }}</span><kbd class="kbd">{{ modKey }}K</kbd> }
           </button>
           @if (auth.user(); as u) {
             <!-- Opens the account page (signed-in devices). When the menu is narrow, the avatar alone is the link. -->
-            <a class="me" routerLink="/account" routerLinkActive="active" [attr.title]="'account.title' | translate" [attr.aria-label]="'account.title' | translate">
+            <a class="me" routerLink="/account" routerLinkActive="active" [attr.title]="'account.title' | translate" [attr.aria-label]="collapsed() ? ('account.title' | translate) : null">
               <span class="avatar" aria-hidden="true">{{ initials(u.name) }}</span>
               @if (!collapsed()) { <span class="who"><strong>{{ u.name }}</strong><span>{{ u.roleName }}</span></span> }
             </a>
