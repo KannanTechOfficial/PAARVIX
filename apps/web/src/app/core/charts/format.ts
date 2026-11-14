@@ -54,6 +54,15 @@ export function withUnit(text: string, unit?: string): string {
   return `${text} ${unit}`;
 }
 
+/** A moment as DD-MM-YYYY, 03:45 pm, in the viewer's time zone. withTime=false gives the date alone. */
+export function formatDateTime(d: Date, withTime = true): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  const date = `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}`;
+  if (!withTime) return date;
+  const h = d.getHours() % 12 || 12;
+  return `${date}, ${p(h)}:${p(d.getMinutes())} ${d.getHours() < 12 ? 'am' : 'pm'}`;
+}
+
 export function clockTime(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}`;

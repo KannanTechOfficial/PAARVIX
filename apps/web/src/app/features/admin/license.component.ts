@@ -10,9 +10,9 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AdminApiService, type FeatureRow, type LicenseStatusView, errorText } from '../../core/services/admin-api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { formatDateTime } from '../../core/charts/format';
 
-const day = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const ddmmyyyy = (iso?: string) => (iso ? day.format(new Date(iso)).replace(/\//g, '-') : '');
+const ddmmyyyy = (iso?: string) => (iso ? formatDateTime(new Date(iso), false) : '');
 
 @Component({
   selector: 'pvx-admin-license',
