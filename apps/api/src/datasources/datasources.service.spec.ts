@@ -12,7 +12,7 @@ import { DatasourcesService } from './datasources.service';
 describe('DatasourcesService.query', () => {
   it('refuses raw SQL when row filters apply, before touching the data source', async () => {
     const prisma = { datasource: { findUnique: jest.fn() } };
-    const service = new DatasourcesService(prisma as any, {} as any, {} as any, {} as any);
+    const service = new DatasourcesService(prisma as any, {} as any, {} as any, {} as any, {} as any);
     const ctx: SecurityContext = {
       userId: 'u1',
       role: 'editor',
@@ -29,7 +29,7 @@ describe('DatasourcesService secrets', () => {
   const mysql = { secretFields: ['password'], validateConfig: (c: unknown) => c };
   const make = () => {
     const prisma = { datasource: { create: jest.fn(async ({ data }) => ({ id: 'x', ...data })) } };
-    const service = new DatasourcesService(prisma as any, { get: () => mysql, allSecretFields: () => new Set(['password', 'serviceAccount']) } as any, {} as any, {} as any);
+    const service = new DatasourcesService(prisma as any, { get: () => mysql, allSecretFields: () => new Set(['password', 'serviceAccount']) } as any, {} as any, {} as any, {} as any);
     return { prisma, service };
   };
 
@@ -57,7 +57,7 @@ describe('DatasourcesService secrets', () => {
     const prisma = { datasource: { delete: jest.fn() } };
     const store = { dropAll: jest.fn() };
     let running = true;
-    const service = new DatasourcesService(prisma as any, { get: () => { throw new Error('unknown type'); } } as any, store as any, { isRunning: () => running } as any);
+    const service = new DatasourcesService(prisma as any, { get: () => { throw new Error('unknown type'); } } as any, store as any, { isRunning: () => running } as any, { storeUpload: async () => undefined, removeUpload: async () => undefined } as any);
     await expect(service.remove('x')).rejects.toThrow('Sync is running');
     expect(store.dropAll).not.toHaveBeenCalled();
     running = false;
