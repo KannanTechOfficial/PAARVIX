@@ -201,6 +201,7 @@
                 }
                 @if (s.panel.viz.url && !embedAllowed(s.panel.viz.url)) { <p class="hint warn" role="alert">{{ 'dashboards.iframe.blocked' | translate }}</p> }
               }
+              @case ('dashlist') {}
               @default {
                 <label class="pvx-field"><span>{{ 'dashboards.query' | translate }}</span>
                   <select class="pvx-select" [ngModel]="s.panel.queryId" (ngModelChange)="updatePanel(s.panel.id, { queryId: $event })">
@@ -218,18 +219,18 @@
                     <input class="pvx-input" [ngModel]="s.panel.viz.label" (ngModelChange)="updatePanel(s.panel.id, {}, { label: $event })"
                       [placeholder]="'dashboards.auto' | translate" maxlength="100" /></label>
                 }
-                @if (s.panel.viz.type === 'heatmap') {
-                  <label class="pvx-field"><span>{{ 'dashboards.heatY' | translate }}</span>
+                @if (s.panel.viz.type === 'heatmap' || s.panel.viz.type === 'state-timeline' || s.panel.viz.type === 'status-history') {
+                  <label class="pvx-field"><span>{{ (s.panel.viz.type === 'heatmap' ? 'dashboards.heatY' : 'panelx.entityColumn') | translate }}</span>
                     <input class="pvx-input" [ngModel]="s.panel.viz.column" (ngModelChange)="updatePanel(s.panel.id, {}, { column: $event })"
                       [placeholder]="'dashboards.auto' | translate" maxlength="100" /></label>
                 }
-                @if (s.panel.viz.type === 'bar' || s.panel.viz.type === 'line' || s.panel.viz.type === 'area') {
+                @if (s.panel.viz.type === 'bar' || s.panel.viz.type === 'line' || s.panel.viz.type === 'area' || s.panel.viz.type === 'timeseries' || s.panel.viz.type === 'bargauge') {
                   <label class="pvx-field"><span>{{ 'dashboards.series' | translate }}</span>
                     <input class="pvx-input" [ngModel]="seriesText(s.panel.viz.series)" (ngModelChange)="setSeries(s.panel.id, $event)" maxlength="400"
                       [placeholder]="'dashboards.seriesPlaceholder' | translate" />
                     <small>{{ 'dashboards.seriesHint' | translate }}</small></label>
                 }
-                @if (s.panel.viz.type === 'bar' || s.panel.viz.type === 'area') {
+                @if (s.panel.viz.type === 'bar' || s.panel.viz.type === 'area' || s.panel.viz.type === 'timeseries') {
                   <label class="pvx-check"><input type="checkbox" [ngModel]="!!s.panel.viz.stacked" (ngModelChange)="updatePanel(s.panel.id, {}, { stacked: $event || undefined })" />
                     <span>{{ 'dashboards.stacked' | translate }}</span></label>
                 }
@@ -295,6 +296,7 @@
                 }
               }
             }
+            <pvx-panel-options-editor [viz]="s.panel.viz" [filters]="editFilters()" (patch)="updatePanel(s.panel.id, {}, $event)" />
             <button type="button" class="pvx-btn danger small" (click)="removePanel(s.panel.id)">{{ 'dashboards.removePanel' | translate }}</button>
           </aside>
         }

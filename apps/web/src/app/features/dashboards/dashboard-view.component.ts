@@ -30,6 +30,7 @@ import { History } from '../../core/history/history';
 import { EmbedsService } from '../../core/services/embeds.service';
 import { FilterBarComponent, type OptionsLoader } from './filters/filter-bar.component';
 import { FilterEditorComponent } from './filters/filter-editor.component';
+import { PanelOptionsEditorComponent } from './panel-options-editor.component';
 import { filterParams } from './filters/filter-text';
 import { SharePanelComponent } from './share/share-panel.component';
 
@@ -57,7 +58,7 @@ const newId = () => `p${Math.random().toString(36).slice(2, 10)}`;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule, RouterLink, TranslatePipe, IconComponent, PanelComponent, Gridster, GridsterItem, DashboardCanvasComponent,
-    FilterBarComponent, FilterEditorComponent, SharePanelComponent,
+    FilterBarComponent, FilterEditorComponent, SharePanelComponent, PanelOptionsEditorComponent,
   ],
   templateUrl: './dashboard-view.component.html',
   styleUrl: './dashboard-view.component.scss',

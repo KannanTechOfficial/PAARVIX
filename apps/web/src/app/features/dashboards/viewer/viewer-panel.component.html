@@ -28,12 +28,45 @@
   <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="'dashboards.tableOf' | translate: { title: panel().title }">
     <table>
       <caption class="pvx-sr-only">{{ panel().title }}</caption>
-      <thead><tr>@for (f of result()!.fields; track f) { <th scope="col">{{ f }}</th> }</tr></thead>
+      <thead><tr>@for (c of columns(); track c.field) { <th scope="col" [style.width.px]="c.width" [style.min-width.px]="c.width">{{ c.title }}</th> }</tr></thead>
       <tbody>
         @for (row of rows; track $index) {
-          <tr>@for (f of result()!.fields; track f) { <td [class.num]="isNum(row[f])" [style.color]="cellColour(f, row[f])">{{ cell(row[f]) }}</td> }</tr>
+          <tr>
+            @for (c of columns(); track c.field) {
+              @switch (c.display) {
+                @case ('colour-bg') {
+                  <td class="bg" [class.num]="isNum(row[c.field])" [style.background]="cellColour(c.field, row[c.field])" [class.on]="!!cellColour(c.field, row[c.field])">{{ cellText(c.field, row[c.field]) }}</td>
+                }
+                @case ('gauge') {
+                  <td class="num gauge-cell"><span class="bar" aria-hidden="true"><span [style.width.%]="cellPercent(c.field, row[c.field])" [style.background]="cellColour(c.field, row[c.field])"></span></span>{{ cellText(c.field, row[c.field]) }}</td>
+                }
+                @case ('image') {
+                  <td>@if (cellImage(row[c.field]); as src) { <img class="cell-img" [src]="src" alt="" loading="lazy" referrerpolicy="no-referrer" /> } @else { {{ cellText(c.field, row[c.field]) }} }</td>
+                }
+                @case ('json') {
+                  <td><code class="cell-json">{{ cellJson(row[c.field]) }}</code></td>
+                }
+                @case ('link') {
+                  <td [class.num]="isNum(row[c.field])">
+                    @if (cellLinks(c.field, row); as links) {
+                      @if (links.length) { <button type="button" class="cell-link" (click)="follow(links)">{{ cellText(c.field, row[c.field]) }}</button> }
+                      @else { {{ cellText(c.field, row[c.field]) }} }
+                    }
+                  </td>
+                }
+                @default {
+                  <td [class.num]="isNum(row[c.field])" [style.color]="c.display === 'colour-text' || !c.display ? cellColour(c.field, row[c.field]) : null">{{ cellText(c.field, row[c.field]) }}</td>
+                }
+              }
+            }
+          </tr>
         }
       </tbody>
+      @if (footer(); as foot) {
+        <tfoot><tr>@for (c of columns(); track c.field; let first = $first) {
+          <td class="num foot">{{ foot[c.field] ?? (first ? ('panelx.footer.' + panel().viz.table?.footer | translate) : '') }}</td>
+        }</tr></tfoot>
+      }
     </table>
   </div>
 </ng-template>
@@ -57,6 +90,11 @@
     } @else if (embedsLoaded()) {
       <p class="muted" role="note">{{ 'dashboards.iframe.blocked' | translate }}</p>
     }
+  }
+
+  @case ('dashlist') {
+    @if (panel().title) { <h3 class="title">{{ panel().title }}</h3> }
+    <pvx-dash-list-panel [options]="panel().viz.dashlist ?? {}" [disabled]="!!share()" />
   }
 
   @case ('note') {
@@ -136,8 +174,18 @@
         <ng-container *ngTemplateOutlet="dataTable; context: { rows: r.rows.slice(0, 200) }" />
       } @else {
         @if (tooMany()) { <p class="hint" role="note">{{ 'dashboards.tooManyLabels' | translate: { count: r.rows.length } }}</p> }
-        <div echarts class="chart" [class.gauge]="chartKind() === 'gauge'" [options]="chart()" [autoResize]="true" (chartInit)="onChartInit($event)"
+        <div echarts class="chart" [class.gauge]="chartKind() === 'gauge'" [options]="chart()" [autoResize]="true" (chartInit)="onChartInit($event)" (chartClick)="onChartClick($event)" [class.linked]="!!panel().viz.links?.length"
           role="img" [attr.aria-label]="summary()"></div>
+        @if (legendRows().length) {
+          <table class="legend-table">
+            <thead><tr><th scope="col"><span class="pvx-sr-only">{{ 'panelx.legend.series' | translate }}</span></th>
+              @for (h of legendHeads(); track h) { <th scope="col">{{ 'panelx.legend.' + h | translate }}</th> }</tr></thead>
+            <tbody>@for (l of legendRows(); track l.name) {
+              <tr><th scope="row"><span class="swatch" [style.background]="l.colour"></span>{{ l.name }}</th>
+                @for (v of l.stats; track $index) { <td class="num">{{ v }}</td> }</tr>
+            }</tbody>
+          </table>
+        }
       }
     }
   }
@@ -145,4 +193,11 @@
 
 @if (result()?.offline) {
   <p class="offline" role="status">{{ 'dashboards.offline' | translate: { time: updated() } }}</p>
+}
+
+@if (linkMenu(); as links) {
+  <div class="link-menu" role="menu" [attr.aria-label]="'panelx.links.choose' | translate" (keydown.escape)="linkMenu.set(null)">
+    @for (l of links; track l.href) { <button type="button" role="menuitem" (click)="go(l)">{{ l.title }}</button> }
+    <button type="button" class="ghost" (click)="linkMenu.set(null)">{{ 'panelx.links.close' | translate }}</button>
+  </div>
 }

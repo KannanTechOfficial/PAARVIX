@@ -10,7 +10,8 @@ import {
   viewChild, viewChildren,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
-import { type DashboardConfig, type DashboardPanel, type DashboardSection, type FilterValues, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
+import { type DashboardConfig, type DashboardPanel, type DashboardSection, type FilterValues, MAX_REPEATS, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
+import { rememberDashboardVisit } from './dash-list-panel.component';
 import type { ShareAccess } from '../../../core/services/share-api.service';
 import type { PanelData } from '../../../core/services/panel-data.service';
 import { IconComponent } from '../../../core/ui/icon.component';
@@ -77,12 +78,35 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
     const cfg = upgradeDashboardConfig(this.config());
     return cfg.sections
       .map((section) => {
-        const own = cfg.panels.filter((p) => p.section === section.id).sort(byReadingOrder);
+        const own = cfg.panels.filter((p) => p.section === section.id).sort(byReadingOrder).flatMap((p) => this.repeated(p));
         const of = (role: string) => own.filter((p) => p.role === role);
         return { section, headlines: of('headline'), stories: of('story'), supporting: of('supporting'), details: of('detail'), notes: of('note') };
       })
       .filter((s) => s.headlines.length + s.stories.length + s.supporting.length + s.details.length + s.notes.length > 0);
   });
+  /** Repeat clones: the clone's own filter values and a unique key. */
+  private readonly clones = new WeakMap<DashboardPanel, { key: string; filters: FilterValues }>();
+
+  /** A repeating panel becomes one panel per value chosen in its multi-select filter, each narrowed to that value. */
+  private repeated(p: DashboardPanel): DashboardPanel[] {
+    const id = p.viz.repeat;
+    const chosen = id ? this.filters()[id] ?? [] : [];
+    if (!id || chosen.length < 1) return [p];
+    return chosen.slice(0, MAX_REPEATS).map((value) => {
+      const clone: DashboardPanel = { ...p, title: p.title ? `${p.title} · ${value}` : value };
+      this.clones.set(clone, { key: `${p.id}::${value}`, filters: { ...this.filters(), [id]: [value] } });
+      return clone;
+    });
+  }
+
+  keyOf(p: DashboardPanel): string {
+    return this.clones.get(p)?.key ?? p.id;
+  }
+
+  filtersFor(p: DashboardPanel): FilterValues {
+    return this.clones.get(p)?.filters ?? this.filters();
+  }
+
   readonly tabbed = computed(() => this.phone() && this.sections().length > 1);
   readonly shown = computed(() => (this.tabbed() ? [this.sections()[Math.min(this.active(), this.sections().length - 1)]] : this.sections()));
 
@@ -90,6 +114,10 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
     // Keep the open tab in range when panels or sections change.
     effect(() => {
       if (this.active() >= this.sections().length) this.active.set(0);
+    });
+    // Feeds the "recently opened" dashboard list panel (kept in this browser only).
+    effect(() => {
+      if (!this.share()) rememberDashboardVisit(this.dashboardId());
     });
   }
 

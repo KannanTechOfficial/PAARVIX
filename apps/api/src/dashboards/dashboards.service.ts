@@ -9,7 +9,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomBytes } from 'node:crypto';
 import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardPanel, type DashboardSection, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
-  MAX_THRESHOLDS, type PanelThreshold, type PanelViz, THRESHOLD_TONES,
+  MAX_THRESHOLDS, cleanPanelOptions, type PanelThreshold, type PanelViz, THRESHOLD_TONES,
   type DashboardFilter, type FilterValues, MAX_FILTER_OPTIONS,
   type QuerySpec, emptyDashboardConfig, isEmbedAllowed, isSafeImageSrc, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
@@ -58,6 +58,12 @@ function cleanViz(v: PanelViz, title: string, embedDomains: string[]): PanelViz 
     column: text(v.column, 100) || undefined,
   };
   if (!out.series?.length) out.series = undefined;
+  // Field config, overrides, value mappings, data links, legend, tooltip, table columns and the newer panels' options.
+  try {
+    Object.assign(out, cleanPanelOptions(v as unknown as Record<string, unknown>, title));
+  } catch (e) {
+    throw new BadRequestException((e as Error).message);
+  }
   if (v.thresholds !== undefined) {
     if (!Array.isArray(v.thresholds) || v.thresholds.length > MAX_THRESHOLDS) throw new BadRequestException(`A panel can have at most ${MAX_THRESHOLDS} thresholds`);
     const list: PanelThreshold[] = v.thresholds.map((t) => {
@@ -211,6 +217,11 @@ export class DashboardsService {
       panels.push(panel);
     }
     const filters = cleanFilterConfig(c.filters);
+    for (const p of panels) {
+      if (p.viz.repeat && !filters.some((f) => f.id === p.viz.repeat && f.type === 'select' && f.multiple)) {
+        throw new BadRequestException(`Panel "${p.title || p.id}" repeats for a filter that is not a multi-choice dropdown`);
+      }
+    }
     const queryIds = [...new Set([...panels.map((p) => p.queryId), ...filters.map((f) => f.optionsQueryId)].filter((q): q is string => !!q))];
     const queries = await this.prisma.query.findMany({ where: { id: { in: queryIds } } });
     for (const qid of queryIds) {

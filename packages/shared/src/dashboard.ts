@@ -6,16 +6,21 @@
  */
 
 import type { DashboardFilter } from './filters';
+import type { PanelVizExtras } from './field-config';
 
 /** How a panel shows its query's result. */
 export type PanelVizType =
-  | 'kpi' | 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'gauge' | 'heatmap' | 'table' | 'text' | 'image' | 'iframe';
+  | 'kpi' | 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'gauge' | 'heatmap' | 'table' | 'text' | 'image' | 'iframe'
+  | 'timeseries' | 'bargauge' | 'state-timeline' | 'status-history' | 'dashlist';
 
 /** Charts drawn from a query's rows. */
-export const CHART_VIZ_TYPES: readonly PanelVizType[] = ['bar', 'line', 'area', 'pie', 'donut', 'gauge', 'heatmap'];
+export const CHART_VIZ_TYPES: readonly PanelVizType[] = ['bar', 'line', 'area', 'pie', 'donut', 'gauge', 'heatmap', 'timeseries', 'bargauge', 'state-timeline', 'status-history'];
+
+/** Charts with a time axis: their crosshair and tooltip move together on one dashboard. */
+export const TIME_VIZ_TYPES: readonly PanelVizType[] = ['timeseries', 'state-timeline', 'line', 'area'];
 
 /** Panels that show their own content and run no query. */
-export const STATIC_VIZ_TYPES: readonly PanelVizType[] = ['text', 'image', 'iframe'];
+export const STATIC_VIZ_TYPES: readonly PanelVizType[] = ['text', 'image', 'iframe', 'dashlist'];
 
 export const needsQuery = (type: PanelVizType): boolean => !STATIC_VIZ_TYPES.includes(type);
 
@@ -39,7 +44,7 @@ export const MAX_IMAGE_DATA_URL = 400_000;
  */
 export type PanelRole = 'headline' | 'story' | 'supporting' | 'detail' | 'note';
 
-export interface PanelViz {
+export interface PanelViz extends PanelVizExtras {
   type: PanelVizType;
   /** Column used for labels (charts). Empty means the first text column. */
   label?: string;
@@ -117,7 +122,10 @@ export const DASHBOARD_COLUMNS = 12;
 export const MAX_PANELS = 40;
 export const MAX_SECTIONS = 12;
 
-export const PANEL_VIZ_TYPES: PanelVizType[] = ['kpi', 'bar', 'line', 'area', 'pie', 'donut', 'gauge', 'heatmap', 'table', 'text', 'image', 'iframe'];
+export const PANEL_VIZ_TYPES: PanelVizType[] = [
+  'kpi', 'bar', 'line', 'area', 'pie', 'donut', 'gauge', 'heatmap', 'table', 'text', 'image', 'iframe',
+  'timeseries', 'bargauge', 'state-timeline', 'status-history', 'dashlist',
+];
 export const THRESHOLD_TONES: ThresholdTone[] = ['good', 'warn', 'bad'];
 
 /** The tone for a value: the highest threshold the value reaches. None below the first. */
@@ -174,9 +182,9 @@ export function emptyDashboardConfig(): DashboardConfig {
 /** The role a panel gets when the author has not chosen one. */
 export function defaultRole(type: PanelVizType, isFirstChart = false): PanelRole {
   if (type === 'kpi') return 'headline';
-  if (type === 'text') return 'note';
+  if (type === 'text' || type === 'dashlist') return 'note';
   if (type === 'table') return 'detail';
-  if (type === 'gauge' || type === 'image' || type === 'iframe' || type === 'heatmap') return 'supporting';
+  if (type === 'gauge' || type === 'image' || type === 'iframe' || type === 'heatmap' || type === 'bargauge') return 'supporting';
   return isFirstChart ? 'story' : 'supporting';
 }
 

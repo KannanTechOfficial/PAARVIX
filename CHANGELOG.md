@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Panel depth: five new panels (time series, bar gauge, state timeline, status history, dashboard list); field settings for every chart (unit, decimals, min/max, display name, colour scheme) with overrides by column name, pattern or type; value mappings (exact, range, pattern, empty) shown as words and colours in numbers, tables, gauges and state panels; data links on charts and table cells with safely encoded placeholders; table cell styles, footer totals and column order, width and hiding; legend as list or table with last/average/min/max/total; tooltip modes and a shared crosshair across time charts; repeat a panel for each value of a multi-choice filter. Options sit under "More options" in the panel editor and are checked by the server on save. Community.
 - Two-step sign-in with an authenticator app: QR code or typed key, ten one-time recovery codes, a code asked after the password and after Google, a 15-minute pause after five wrong codes. Admins can reset it for a person; a Super Admin can require it for administrators. Community.
 - `paarvix` command line (`packages/cli`): `backup` (database and uploads in one timestamped .tar.gz with manifest and checksums, optional passphrase encryption), `restore`, `list`, `migrate`, `create-admin`, `reset-password`. See `docs/guide/admin-cli-and-security.md`.
 - Tamil: every screen text now has a plain Tamil translation. CI fails if a text is missing in Tamil. All dates show as DD-MM-YYYY.

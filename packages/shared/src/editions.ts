@@ -39,6 +39,7 @@ export const FEATURES = {
   'panels.embed': { edition: 'community', label: 'Image panels, and web pages from sites the admin allows', built: true },
   'dashboards.filters': { edition: 'community', label: 'Dashboard filters: date ranges, dropdowns, cascading', built: true },
   'dashboards.share': { edition: 'community', label: 'Share links: public, password, expiring, embed on allowed sites', built: true },
+  'panels.depth': { edition: 'community', label: 'Time series, bar gauge, state timeline, status history, dashboard list; field settings, overrides, value mappings, data links, table cell styles, legends, panel repeat', built: true },
   'onboarding.wizard': { edition: 'community', label: 'First-run wizard with a sample College dashboard', built: true },
 
   // Pro.

@@ -9,7 +9,11 @@ import { ChangeDetectionStrategy, Component, OnChanges, computed, inject, input,
 import { NgTemplateOutlet } from '@angular/common';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { type DashboardPanel, type FilterValues, type PanelRole, isEmbedAllowed, isSafeImageSrc, toneFor } from '@paarvix/shared';
+import {
+  type DashboardPanel, type DataLink, type FilterValues, type FooterCalc, type LinkContext, type PanelRole, type TableColumn, TIME_VIZ_TYPES,
+  fillLink, isEmbedAllowed, isSafeImageSrc, mapValue, toneFor,
+} from '@paarvix/shared';
+import { Router } from '@angular/router';
 import type { ShareAccess } from '../../../core/services/share-api.service';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import type { ECharts, EChartsCoreOption } from 'echarts/core';
@@ -23,6 +27,8 @@ import { chartKindOf, chartSummary, echarts, numberFields, panelChartOptions, pa
 import { clockTime, formatCell, formatValue, isIsoDate, isNumeric } from '../../../core/charts/format';
 import { type PanelSnapshot, download, downloadDataUrl, fileName, toCsv, toXlsx } from '../../../core/export/export';
 import { EmbedsService } from '../../../core/services/embeds.service';
+import { configOf, displayValue, formatWith, legendTable, valueColour } from '../../../core/charts/panel-charts-extra';
+import { DashListPanelComponent } from './dash-list-panel.component';
 
 export type ViewerLayout = 'desktop' | 'phone' | 'wall';
 
@@ -31,7 +37,7 @@ export type ViewerLayout = 'desktop' | 'phone' | 'wall';
   selector: 'pvx-viewer-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, NgxEchartsDirective, IconComponent, NgTemplateOutlet],
+  imports: [TranslatePipe, NgxEchartsDirective, IconComponent, NgTemplateOutlet, DashListPanelComponent],
   providers: [provideEchartsCore({ echarts })],
   host: { '[class]': '"vp role-" + role() + " lay-" + layout()' },
   templateUrl: './viewer-panel.component.html',
@@ -56,6 +62,7 @@ export class ViewerPanelComponent implements OnChanges {
   private readonly t = inject(TranslateService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly embeds = inject(EmbedsService);
+  private readonly router = inject(Router);
   private chartInstance: ECharts | null = null;
 
   readonly result = signal<PanelData | null>(null);
@@ -75,10 +82,11 @@ export class ViewerPanelComponent implements OnChanges {
    * How this panel is drawn. Mostly by its role; images and embedded pages are their own thing,
    * and a gauge is always a chart, even as a headline.
    */
-  readonly mode = computed<'note' | 'headline' | 'detail' | 'chart' | 'image' | 'iframe'>(() => {
+  readonly mode = computed<'note' | 'headline' | 'detail' | 'chart' | 'image' | 'iframe' | 'dashlist'>(() => {
     const t = this.type();
-    if (t === 'image' || t === 'iframe') return t;
-    if (t === 'gauge') return 'chart';
+    if (t === 'image' || t === 'iframe' || t === 'dashlist') return t;
+    if (t === 'gauge' || t === 'timeseries' || t === 'bargauge' || t === 'state-timeline' || t === 'status-history') return 'chart';
+    if (t === 'table') return 'detail';
     const r = this.role();
     return r === 'story' || r === 'supporting' ? 'chart' : r;
   });
@@ -104,7 +112,7 @@ export class ViewerPanelComponent implements OnChanges {
     this.lastKey = key;
     this.sub?.unsubscribe();
     if (p.viz.type === 'iframe') this.embeds.ensure();
-    if (p.viz.type === 'text' || p.viz.type === 'image' || p.viz.type === 'iframe' || !p.queryId) return;
+    if (p.viz.type === 'text' || p.viz.type === 'image' || p.viz.type === 'iframe' || p.viz.type === 'dashlist' || !p.queryId) return;
     this.loading.set(!this.result());
     this.error.set('');
     this.sub = this.data.load(this.dashboardId(), p.id, this.asRole(), this.filters(), this.share()).subscribe({
@@ -147,11 +155,16 @@ export class ViewerPanelComponent implements OnChanges {
     const delta = previous === null ? null : latest - previous;
     const pct = previous ? (delta! / Math.abs(previous)) * 100 : null;
     const lastLabel = series.length > 1 ? r.rows[r.rows.length - 2][this.labelField()] : null;
+    const viz = this.panel().viz;
+    const cfg = configOf(viz, r, f);
+    const custom = !!(viz.defaults || viz.overrides?.length || viz.mappings?.length);
+    const mapped = mapValue(latest, viz.mappings);
     return {
-      value: this.fmt(latest),
+      value: custom ? displayValue(latest, viz, cfg) : this.fmt(latest),
+      mapped: !!mapped?.text,
       exact: formatValue(latest, { ...this.panel().viz, numberFormat: 'full' }),
       /** Coloured by the author's thresholds, if any. */
-      colour: toneColour(toneFor(latest, this.panel().viz.thresholds), this.layout() === 'wall' || this.theme.theme() === 'dark'),
+      colour: custom ? valueColour(latest, viz, cfg, this.layout() === 'wall' || this.theme.theme() === 'dark') : toneColour(toneFor(latest, viz.thresholds), this.layout() === 'wall' || this.theme.theme() === 'dark'),
       delta,
       deltaText: delta === null ? '' : `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${formatValue(Math.abs(delta), { numberFormat: this.panel().viz.numberFormat })}${pct !== null && Number.isFinite(pct) ? ` (${Math.abs(pct).toFixed(1)}%)` : ''}`,
       since: lastLabel === null || lastLabel === undefined ? '' : isIsoDate(lastLabel) ? new Date(String(lastLabel)).toLocaleString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : formatCell(lastLabel),
@@ -185,7 +198,7 @@ export class ViewerPanelComponent implements OnChanges {
     const h = this.headline();
     const n = this.counting();
     if (!h) return '';
-    if (n === null) return h.value;
+    if (n === null || h.mapped) return h.value;
     const target = Number(this.result()!.rows[this.result()!.rows.length - 1][this.valueField()]);
     // Count in whole numbers when the final value is whole, so digits do not flicker.
     return this.fmt(Number.isInteger(target) && Math.abs(target) < 1e5 ? Math.round(n) : n);
@@ -206,7 +219,8 @@ export class ViewerPanelComponent implements OnChanges {
   readonly tooMany = computed(() => {
     const n = this.result()?.rows.length ?? 0;
     const k = this.chartKind();
-    if (k === 'gauge' || k === 'heatmap') return false;
+    const t = this.type();
+    if (k === 'gauge' || k === 'heatmap' || t === 'timeseries' || t === 'state-timeline' || t === 'status-history' || t === 'bargauge') return false;
     return k === 'pie' || k === 'donut' ? n > 9 : n > 60;
   });
 
@@ -223,13 +237,129 @@ export class ViewerPanelComponent implements OnChanges {
 
   onChartInit(c: ECharts) {
     this.chartInstance = c;
+    // Time charts on one dashboard share a crosshair and tooltip.
+    if (TIME_VIZ_TYPES.includes(this.type())) {
+      const group = `pvx-${this.dashboardId()}`;
+      (c as unknown as { group: string }).group = group;
+      echarts.connect(group);
+    }
   }
 
-  /** Table cells in the value column take the threshold colour, with the number itself unchanged. */
-  cellColour(field: string, v: unknown): string | null {
-    if (field !== this.valueField() || !this.panel().viz.thresholds?.length || !isNumeric(v)) return null;
-    return toneColour(toneFor(Number(v), this.panel().viz.thresholds), this.dark());
+  /** A legend drawn as a table under the chart, with the values the author chose. */
+  readonly legendRows = computed(() => {
+    const p = this.panel();
+    if (p.viz.legend?.mode !== 'table' || !this.result()) return [];
+    const f = this.fields();
+    return legendTable(p, this.result(), [f.value, ...f.series].filter(Boolean), this.dark());
+  });
+  readonly legendHeads = computed(() => this.panel().viz.legend?.values ?? ['last', 'max']);
+
+  // ---------- data links ----------
+  readonly linkMenu = signal<{ title: string; href: string; newTab: boolean }[] | null>(null);
+
+  private linksFor(field: string | null, ctx: LinkContext) {
+    return (this.panel().viz.links ?? [])
+      .filter((l: DataLink) => !l.field || l.field === field)
+      .map((l) => ({ title: l.title, href: fillLink(l.url, { ...ctx, filters: this.filters() }), newTab: !!l.newTab }))
+      .filter((l): l is { title: string; href: string; newTab: boolean } => !!l.href);
   }
+
+  /** A click on a chart point follows the panel's data link (or offers a choice when there are several). */
+  onChartClick(e: { dataIndex?: number; seriesName?: string; name?: string; value?: unknown }) {
+    const r = this.result();
+    if (!r || !this.panel().viz.links?.length) return;
+    const row = e.dataIndex !== undefined ? r.rows[e.dataIndex] : undefined;
+    const value = Array.isArray(e.value) ? e.value[e.value.length - 1] : e.value;
+    this.follow(this.linksFor(null, { value, series: e.seriesName, label: e.name ?? row?.[this.labelField()], row }));
+  }
+
+  cellLinks(field: string, row: Record<string, unknown>) {
+    return this.linksFor(field, { value: row[field], series: field, label: row[this.labelField()], row });
+  }
+
+  follow(links: { href: string; newTab: boolean }[]) {
+    if (!links.length) return;
+    if (links.length > 1) { this.linkMenu.set(links as { title: string; href: string; newTab: boolean }[]); return; }
+    this.go(links[0]);
+  }
+
+  go(l: { href: string; newTab: boolean }) {
+    this.linkMenu.set(null);
+    if (l.href.startsWith('/') && !l.newTab) { void this.router.navigateByUrl(l.href); return; }
+    if (l.newTab) window.open(l.href, '_blank', 'noopener,noreferrer');
+    else window.location.assign(l.href);
+  }
+
+  /** Table cells in the value column take the threshold colour, with the number itself unchanged. Mappings colour any column. */
+  cellColour(field: string, v: unknown): string | null {
+    const viz = this.panel().viz;
+    const mapped = mapValue(v, viz.mappings);
+    if (mapped?.colour) return mapped.colour;
+    const cfg = configOf(viz, this.result(), field);
+    if (cfg.colourMode && cfg.colourMode !== 'thresholds') return valueColour(v, viz, cfg, this.dark());
+    if ((field !== this.valueField() && cfg.colourMode !== 'thresholds') || !viz.thresholds?.length || !isNumeric(v)) return null;
+    return toneColour(toneFor(Number(v), viz.thresholds), this.dark());
+  }
+
+  // ---------- table columns ----------
+  /** Columns in the author's order, hidden ones left out, then the rest as the query returns them. */
+  readonly columns = computed<(TableColumn & { title: string })[]>(() => {
+    const r = this.result();
+    if (!r) return [];
+    const viz = this.panel().viz;
+    const set = viz.table?.columns ?? [];
+    const listed = set.filter((c) => r.fields.includes(c.field));
+    const rest = r.fields.filter((f) => !listed.some((c) => c.field === f)).map((field) => ({ field }) as TableColumn);
+    return [...listed, ...rest].filter((c) => !c.hidden).map((c) => ({ ...c, title: configOf(viz, r, c.field).displayName || c.field }));
+  });
+
+  cellText(field: string, v: unknown): string {
+    const viz = this.panel().viz;
+    if (!viz.mappings?.length && !viz.defaults && !viz.overrides?.length) return formatCell(v);
+    const cfg = configOf(viz, this.result(), field);
+    if (!mapValue(v, viz.mappings)?.text && isNumeric(v) && cfg.unit === undefined && cfg.decimals === undefined) return formatCell(v);
+    return displayValue(v, viz, cfg);
+  }
+
+  /** Gauge cells: share of the column's scale, 0 to 100. */
+  cellPercent(field: string, v: unknown): number {
+    if (!isNumeric(v)) return 0;
+    const r = this.result()!;
+    const cfg = configOf(this.panel().viz, r, field);
+    const max = cfg.max ?? Math.max(...r.rows.map((x) => Number(x[field])).filter(Number.isFinite), 1);
+    const min = cfg.min ?? 0;
+    return Math.max(0, Math.min(100, ((Number(v) - min) / (max - min || 1)) * 100));
+  }
+
+  cellImage(v: unknown): string | null {
+    return typeof v === 'string' && v.startsWith('https:') && isSafeImageSrc(v) ? v : null;
+  }
+
+  cellJson(v: unknown): string {
+    try {
+      return typeof v === 'string' ? JSON.stringify(JSON.parse(v), null, 1) : JSON.stringify(v, null, 1);
+    } catch {
+      return String(v);
+    }
+  }
+
+  /** The footer: one total per number column. */
+  readonly footer = computed<Record<string, string> | null>(() => {
+    const r = this.result();
+    const calc: FooterCalc | undefined = this.panel().viz.table?.footer;
+    if (!r || !calc) return null;
+    const out: Record<string, string> = {};
+    for (const f of r.fields) {
+      const nums = r.rows.map((row) => row[f]).filter(isNumeric).map(Number);
+      if (calc === 'count') { out[f] = String(r.rows.filter((row) => row[f] !== null && row[f] !== undefined && row[f] !== '').length); continue; }
+      if (!nums.length || !this.numberFields().includes(f)) continue;
+      const v = calc === 'sum' ? nums.reduce((a, b) => a + b, 0)
+        : calc === 'avg' ? nums.reduce((a, b) => a + b, 0) / nums.length
+        : calc === 'min' ? Math.min(...nums) : Math.max(...nums);
+      out[f] = formatWith(v, configOf(this.panel().viz, r, f), 'full');
+    }
+    return out;
+  });
 
   // ---------- export ----------
   readonly menuOpen = signal(false);

@@ -6,18 +6,24 @@
  */
 
 import * as echarts from 'echarts/core';
-import { BarChart, GaugeChart, HeatmapChart, LineChart, PieChart } from 'echarts/charts';
-import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from 'echarts/components';
+import { BarChart, CustomChart, GaugeChart, HeatmapChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
+import {
+  AriaComponent, AxisPointerComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent, VisualMapComponent,
+} from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
 import type { DashboardPanel } from '@paarvix/shared';
 import { type ChartKind, type ChartSize, chartOptions } from './chart-theme';
 import { formatCell, formatValue, isNumeric } from './format';
+import {
+  applyFieldConfig, applyLegendTooltip, barGaugeOptions, configOf, displayValue, formatWith, stateTimelineOptions, statusHistoryOptions, timeSeriesOptions,
+} from './panel-charts-extra';
 
 /** Every chart type a panel can draw, registered once. Loaded only with the dashboard screens. */
 echarts.use([
-  BarChart, LineChart, PieChart, GaugeChart, HeatmapChart,
-  GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, VisualMapComponent, CanvasRenderer,
+  BarChart, LineChart, PieChart, GaugeChart, HeatmapChart, ScatterChart, CustomChart,
+  GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, VisualMapComponent, AxisPointerComponent, AriaComponent,
+  CanvasRenderer,
 ]);
 export { echarts };
 
@@ -45,6 +51,9 @@ export function panelFields(panel: DashboardPanel, r: RowsResult | null) {
   const column = panel.viz.column && r?.fields.includes(panel.viz.column)
     ? panel.viz.column
     : r?.fields.find((f) => f !== label && !nums.includes(f)) ?? '';
+  // A state timeline's state may be text, so its value column is not limited to numbers.
+  const stateTypes = panel.viz.type === 'state-timeline' || panel.viz.type === 'status-history';
+  if (stateTypes && want && r?.fields.includes(want)) return { value: want, label, series, column, numbers: nums };
   return { value, label, series, column, numbers: nums };
 }
 
@@ -62,9 +71,16 @@ export function panelChartOptions(
   o: { dark: boolean; size: ChartSize; otherLabel: string },
 ): EChartsCoreOption {
   const f = panelFields(panel, r);
+  const viz = panel.viz;
+  const x = { dark: o.dark, size: o.size };
+  if (viz.type === 'timeseries') return applyLegendTooltip(timeSeriesOptions(panel, r, f, x), panel, r, o.size);
+  if (viz.type === 'bargauge') return applyLegendTooltip(barGaugeOptions(panel, r, f, x), panel, r, o.size);
+  if (viz.type === 'state-timeline') return applyLegendTooltip(stateTimelineOptions(panel, r, f.label, f.column, x), panel, r, o.size);
+  if (viz.type === 'status-history') return applyLegendTooltip(statusHistoryOptions(panel, r, f.label, f.column, x), panel, r, o.size);
   const rows = (r?.rows ?? []).slice(0, CHART_ROW_CAP);
   const kind = chartKindOf(panel);
-  const viz = panel.viz;
+  const cfg = configOf(viz, r, f.value);
+  const custom = viz.defaults || viz.overrides?.length || viz.mappings?.length;
   let heat: { x: string[]; y: string[]; cells: [number, number, number][] } | undefined;
   if (kind === 'heatmap') {
     const x: string[] = [], y: string[] = [];
@@ -78,7 +94,7 @@ export function panelChartOptions(
     }
     heat = { x, y, cells };
   }
-  return chartOptions({
+  const opt = chartOptions({
     kind,
     labels: rows.map((row) => row[f.label]),
     values: rows.map((row) => Number(row[f.value] ?? 0)),
@@ -89,13 +105,15 @@ export function panelChartOptions(
     dark: o.dark,
     size: o.size,
     otherLabel: o.otherLabel,
-    format: (v) => formatValue(v, viz),
+    format: custom ? (v) => (kind === 'gauge' ? displayValue(v, viz, cfg) : formatWith(v, cfg, viz.numberFormat)) : (v) => formatValue(v, viz),
+    min: cfg.min ?? viz.min,
+    max: cfg.max ?? viz.max,
     thresholds: viz.thresholds,
     palette: viz.palette,
-    min: viz.min,
-    max: viz.max,
     heat,
   });
+  if (kind === 'pie' || kind === 'donut' || kind === 'gauge' || kind === 'heatmap') return applyLegendTooltip(opt, panel, r, o.size);
+  return applyLegendTooltip(applyFieldConfig(opt, panel, r, [f.value, ...f.series], o.dark), panel, r, o.size);
 }
 
 /** One sentence for screen readers: what the chart shows and its range. The full data is in the table view. */
