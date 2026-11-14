@@ -26,16 +26,16 @@ import { AuthService } from '../../core/services/auth.service';
 
         <form (ngSubmit)="onSubmit()" class="pvx-login-form">
           <div class="pvx-field">
-            <label>{{ 'auth.setup.name' | translate }}</label>
-            <input type="text" [(ngModel)]="name" name="name" required />
+            <label for="setup-name">{{ 'auth.setup.name' | translate }}</label>
+            <input id="setup-name" type="text" [(ngModel)]="name" name="name" required />
           </div>
           <div class="pvx-field">
-            <label>{{ 'auth.email' | translate }}</label>
-            <input type="email" [(ngModel)]="email" name="email" required />
+            <label for="setup-email">{{ 'auth.email' | translate }}</label>
+            <input id="setup-email" type="email" [(ngModel)]="email" name="email" required />
           </div>
           <div class="pvx-field">
-            <label>{{ 'auth.password' | translate }}</label>
-            <input type="password" [(ngModel)]="password" name="password" required minlength="8" />
+            <label for="setup-password">{{ 'auth.password' | translate }}</label>
+            <input id="setup-password" type="password" [(ngModel)]="password" name="password" required minlength="8" />
           </div>
 
           @if (error()) {
