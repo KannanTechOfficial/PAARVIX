@@ -9,6 +9,7 @@ import { Module } from '@nestjs/common';
 import { ConnectorRegistry } from './connectors/connector-registry';
 import { MysqlConnector } from './connectors/mysql.connector';
 import { PostgresConnector } from './connectors/postgres.connector';
+import { SqliteConnector } from './connectors/sqlite.connector';
 import { DatasourcesController } from './datasources.controller';
 import { DatasourcesService } from './datasources.service';
 import { TableStore } from './import/table-store';
@@ -16,7 +17,7 @@ import { SheetSyncService } from './sheet-sync.service';
 
 @Module({
   controllers: [DatasourcesController],
-  providers: [DatasourcesService, ConnectorRegistry, PostgresConnector, MysqlConnector, TableStore, SheetSyncService],
+  providers: [DatasourcesService, ConnectorRegistry, PostgresConnector, MysqlConnector, SqliteConnector, TableStore, SheetSyncService],
   exports: [DatasourcesService],
 })
 export class DatasourcesModule {}

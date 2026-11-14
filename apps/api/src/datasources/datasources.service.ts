@@ -16,6 +16,11 @@ import { TableStore } from './import/table-store';
 import { assertSpecShape } from './query-compiler';
 import { decryptSecret, encryptSecret } from './secret.util';
 import { SheetSyncService } from './sheet-sync.service';
+import { SqliteConnector } from './connectors/sqlite.connector';
+
+/** Source types created by uploading a file. */
+export const UPLOAD_TYPES = ['excel', 'csv', 'sqlite'] as const;
+export type UploadType = (typeof UPLOAD_TYPES)[number];
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -26,6 +31,7 @@ export class DatasourcesService {
     private readonly registry: ConnectorRegistry,
     private readonly tableStore: TableStore,
     private readonly sheetSync: SheetSyncService,
+    private readonly sqlite: SqliteConnector,
   ) {}
 
   private readonly logger = new Logger(DatasourcesService.name);
@@ -186,12 +192,21 @@ export class DatasourcesService {
     return this.publicView(fresh);
   }
 
-  /** `file` is the path of an .xlsx the caller has already saved. If the first import fails, no data source is left behind. */
-  async createFromUpload(name: string, file: string, userId: string) {
-    const ds = await this.prisma.datasource.create({ data: { name, type: 'excel', config: {}, createdBy: userId } });
+  /** Stores an uploaded file for a source: a database file is kept as it is, a sheet or CSV is imported. */
+  private async ingest(id: string, type: UploadType, file: string) {
+    if (type === 'sqlite') await this.sqlite.storeUpload(id, file);
+    else await this.tableStore.replaceAll(id, file);
+    // Nothing caches query results yet. When a cache arrives, it must be cleared for this source here.
+  }
+
+  /** `file` is the path of a file the caller has already saved. If the first import fails, no data source is left behind. */
+  async createFromUpload(name: string, file: string, userId: string, type: UploadType = 'excel') {
+    const config = type === 'sqlite' ? { mode: 'upload' } : {};
+    const ds = await this.prisma.datasource.create({ data: { name, type, config, createdBy: userId } });
     try {
-      await this.tableStore.replaceAll(ds.id, file);
+      await this.ingest(ds.id, type, file);
     } catch (e) {
+      await this.sqlite.removeUpload(ds.id).catch(() => undefined);
       await this.prisma.datasource.delete({ where: { id: ds.id } }).catch(() => undefined);
       throw this.importError(e);
     }
@@ -202,15 +217,17 @@ export class DatasourcesService {
   async uploadTarget(id: string) {
     const ds = await this.prisma.datasource.findUnique({ where: { id } });
     if (!ds) throw new NotFoundException(`Datasource ${id} not found`);
-    if (ds.type !== 'excel') throw new BadRequestException('This data source does not accept uploads');
-    return ds;
+    const type = ds.type as UploadType;
+    const uploaded = UPLOAD_TYPES.includes(type) && (type !== 'sqlite' || (ds.config as { mode?: string })?.mode === 'upload');
+    if (!uploaded) throw new BadRequestException('This data source does not accept uploads');
+    return { ...ds, type };
   }
 
-  /** Swaps in the sheets of a new file. A failed import leaves the previous data as it was. */
+  /** Swaps in a new file. A failed import leaves the previous data as it was. */
   async replaceUpload(id: string, file: string) {
     const ds = await this.uploadTarget(id);
     try {
-      await this.tableStore.replaceAll(id, file);
+      await this.ingest(id, ds.type, file);
     } catch (e) {
       throw this.importError(e);
     }
@@ -221,6 +238,7 @@ export class DatasourcesService {
     // A running import creates tables dropAll cannot see yet, and would leave them behind with no record.
     if (this.sheetSync.isRunning(id)) throw new BadRequestException('Sync is running, try again shortly');
     await this.tableStore.dropAll(id); // the cascade removes the rows of data_tables, not the tables themselves
+    await this.sqlite.removeUpload(id);
     await this.prisma.datasource.delete({ where: { id } });
     return { removed: id };
   }

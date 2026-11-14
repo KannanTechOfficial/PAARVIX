@@ -11,6 +11,7 @@ export interface NavItem { path: string; label: string; icon: string; permission
 export const WORKSPACE: NavItem[] = [
   { path: '/dashboards', label: 'nav.dashboards', icon: 'dashboards', permission: 'dashboards:read' },
   { path: '/queries', label: 'nav.queries', icon: 'queries', permission: 'datasources:query' },
+  { path: '/alerts', label: 'nav.alerts', icon: 'chart', permission: 'alerts:write' },
   { path: '/templates', label: 'nav.templates', icon: 'templates', permission: 'templates:apply' },
 ];
 

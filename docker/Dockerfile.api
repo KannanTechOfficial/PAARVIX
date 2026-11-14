@@ -8,7 +8,8 @@ COPY package.json tsconfig.base.json prisma.config.ts ./
 COPY apps/api/package.json ./apps/api/
 COPY packages/shared/package.json ./packages/shared/
 
-# Install dependencies across workspace
+# Install dependencies across workspace (build tools compile better-sqlite3 when no prebuilt binary matches)
+RUN apk add --no-cache python3 make g++
 RUN npm install --legacy-peer-deps
 
 # Copy source code

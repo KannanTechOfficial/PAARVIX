@@ -10,9 +10,22 @@ import { Observable, filter, map, tap } from 'rxjs';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
+export type UploadKind = 'excel' | 'csv' | 'sqlite';
+
+/** The file picker's accept list for each uploaded source type. */
+export const ACCEPT: Record<UploadKind, string> = { excel: '.xlsx', csv: '.csv,text/csv', sqlite: '.sqlite,.sqlite3,.db' };
+
+export function uploadKind(name: string): UploadKind | null {
+  const f = name.toLowerCase();
+  if (f.endsWith('.xlsx')) return 'excel';
+  if (f.endsWith('.csv')) return 'csv';
+  if (/\.(sqlite3?|db)$/.test(f)) return 'sqlite';
+  return null;
+}
+
 /** Returns a translation key describing why the file is refused, or null when it is fine. The server checks again. */
-export function fileProblem(file: File): string | null {
-  if (!file.name.toLowerCase().endsWith('.xlsx')) return 'datasources.errNotXlsx';
+export function fileProblem(file: File, kind: UploadKind = 'excel'): string | null {
+  if (uploadKind(file.name) !== kind) return kind === 'excel' ? 'datasources.errNotXlsx' : 'datasources.errWrongFile';
   if (file.size > MAX_UPLOAD_BYTES) return 'datasources.errTooBig';
   return null;
 }

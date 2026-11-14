@@ -49,7 +49,7 @@ function significantDigits(numeric: string): number {
 }
 
 /** The type one value suggests. Identifier-like values force `text` so they keep leading zeros and all digits. */
-function kind(v: unknown): ColumnType {
+export function kind(v: unknown): ColumnType {
   if (typeof v === 'boolean') return 'boolean';
   if (typeof v === 'number') return Number.isInteger(v) && Math.abs(v) >= 1e9 ? 'text' : 'number';
   if (v instanceof Date) return 'date';
