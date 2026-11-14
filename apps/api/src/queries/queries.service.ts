@@ -176,6 +176,7 @@ export class QueriesService {
     await this.owned(id, user);
     const q = this.clean(input);
     await this.datasources.assertCanUse(q.datasourceId, user);
+    if (q.kind === 'sql' && !can(user, 'datasources:query')) throw new ForbiddenException('You cannot save SQL queries');
     return this.prisma.query.update({
       where: { id },
       data: {
