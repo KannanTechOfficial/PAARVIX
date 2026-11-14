@@ -14,7 +14,17 @@ const config: Config = {
   transform: {
     '^.+\\.(t|j)s$': 'ts-jest',
   },
-  collectCoverageFrom: ['**/*.(t|j)s', '!**/*.module.ts', '!**/main.ts'],
+  collectCoverageFrom: [
+    '**/*.ts',
+    // Wiring and HTTP shells: the logic they call is what is measured.
+    '!**/*.module.ts',
+    '!**/main.ts',
+    '!**/*.controller.ts',
+    '!**/*.dto.ts',
+    '!**/*-worker.ts',
+    '!generated/**',
+  ],
+  coverageReporters: ['text', 'text-summary', 'lcov'],
   coverageDirectory: '../coverage',
   testEnvironment: 'node',
 };
