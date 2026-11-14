@@ -9,6 +9,7 @@
     "theme.custom",
     "dashboards.filters",
     "dashboards.share",
-    "onboarding.wizard"
+    "onboarding.wizard",
+    "panels.depth"
   ]
 }

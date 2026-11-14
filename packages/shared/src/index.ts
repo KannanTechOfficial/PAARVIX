@@ -71,3 +71,4 @@ export * from './dashboard';
 export * from './editions';
 export * from './filters';
 export * from './share';
+export * from './field-config';
