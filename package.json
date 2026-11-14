@@ -15,7 +15,10 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "docker:up": "docker compose --env-file .env -f docker/docker-compose.yml up -d",
-    "docker:down": "docker compose --env-file .env -f docker/docker-compose.yml down"
+    "docker:down": "docker compose --env-file .env -f docker/docker-compose.yml down",
+    "build:cli": "cd packages/cli && npm run build",
+    "paarvix": "node packages/cli/dist/index.js",
+    "check:i18n": "node scripts/check-i18n.mjs"
   },
   "keywords": [
     "dashboard",

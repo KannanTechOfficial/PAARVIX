@@ -70,3 +70,7 @@ apps/web/public/assets/monaco/
 .paarvix-keys/
 paarvix-license*.txt
 issued-licenses*.jsonl
+
+# Backups and uploads made by the paarvix CLI
+backups/
+data/uploads/
