@@ -123,6 +123,8 @@ export class SqliteConnector implements Connector {
       const child = fork(join(__dirname, ts ? 'sqlite-worker.ts' : 'sqlite-worker.js'), [], {
         execArgv: [`--max-old-space-size=${WORKER_HEAP_MB}`, ...(ts ? ['--require', require.resolve('ts-node/register/transpile-only')] : [])],
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+        // Run from source (tests): TypeScript 6 makes ts-node state the source root.
+        env: ts ? { ...process.env, TS_NODE_COMPILER_OPTIONS: JSON.stringify({ rootDir: join(__dirname, '..', '..', '..') }) } : process.env,
       });
       let answer: SqliteResponse | undefined;
       let timedOut = false;
