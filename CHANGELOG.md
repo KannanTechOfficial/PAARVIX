@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The database is now upgraded with reviewed SQL migrations (`apps/api/prisma/migrations`) instead of `prisma db push`. Upgrades never drop data on their own; the old `--accept-data-loss` in Docker and install.sh is gone. Existing installs are recognised and carried over automatically. See docs/adr/0004-database-migrations.md.
+
 ### Added
 
 - Two-step sign-in with an authenticator app: QR code or typed key, ten one-time recovery codes, a code asked after the password and after Google, a 15-minute pause after five wrong codes. Admins can reset it for a person; a Super Admin can require it for administrators. Community.

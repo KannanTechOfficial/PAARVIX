@@ -152,13 +152,10 @@ program
     const root = repoRoot();
     const prisma = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'prisma.cmd' : 'prisma');
     if (!existsSync(prisma)) throw new Error('Prisma is not installed here. Run npm install in the Paarvix folder first.');
-    const schema = join(root, 'apps/api/prisma/schema.prisma');
-    // Paarvix keeps its schema in schema.prisma and applies it with db push; a migrations folder, if one is added later, wins.
-    const args = existsSync(join(root, 'apps/api/prisma/migrations'))
-      ? ['migrate', 'deploy', `--schema=${schema}`]
-      : ['db', 'push', `--schema=${schema}`];
-    log(`Running prisma ${args.slice(0, 2).join(' ')}…`);
-    const r = spawnSync(prisma, args, { cwd: root, stdio: 'inherit', env: process.env });
+    // Same script as dev.sh, install.sh and Docker: reviewed SQL migrations, and a one-time
+    // baseline for installs made before migrations existed. Never drops data by itself.
+    log('Applying database migrations…');
+    const r = spawnSync('sh', [join(root, 'scripts/db-migrate.sh')], { cwd: root, stdio: 'inherit', env: process.env });
     if (r.status !== 0) throw new Error('The database update failed; see the messages above.');
     log('✓ Database is up to date.');
   }));

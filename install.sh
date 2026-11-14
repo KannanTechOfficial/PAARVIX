@@ -136,7 +136,7 @@ start_local() {
   # Generate Prisma client and sync schema
   info "Generating Prisma Client and syncing schema..."
   ./node_modules/.bin/prisma generate
-  ./node_modules/.bin/prisma db push --accept-data-loss
+  ./scripts/db-migrate.sh
 
   # Build shared package
   info "Building @paarvix/shared..."

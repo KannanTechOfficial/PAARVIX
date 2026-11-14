@@ -154,7 +154,7 @@ start_db
 say "Preparing database schema"
 ./node_modules/.bin/prisma generate >/dev/null
 # No --accept-data-loss: if a change would delete data, this stops and tells you instead.
-./node_modules/.bin/prisma db push >/dev/null || fail "Schema change would lose data or failed. Read the message above; nothing was changed."
+./scripts/db-migrate.sh >/dev/null || fail "Database migration failed. Read the message above; nothing was changed."
 ok "Schema up to date"
 
 node apps/web/scripts/copy-monaco.mjs || fail "Could not prepare the SQL editor (Monaco)"

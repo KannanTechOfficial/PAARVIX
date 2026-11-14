@@ -38,6 +38,7 @@ ENV API_PORT=3000
 ENV API_HOST=0.0.0.0
 
 COPY package.json prisma.config.ts ./
+COPY scripts/db-migrate.sh ./scripts/db-migrate.sh
 COPY apps/api/package.json ./apps/api/
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/shared ./packages/shared
@@ -48,4 +49,4 @@ WORKDIR /app/apps/api
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "cd /app && ./node_modules/.bin/prisma db push --accept-data-loss && cd /app/apps/api && node dist/src/main.js"]
+CMD ["sh", "-c", "cd /app && ./scripts/db-migrate.sh && cd /app/apps/api && node dist/src/main.js"]
