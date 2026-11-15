@@ -44,6 +44,7 @@ export const FEATURES = {
   'monitoring.prometheus': { edition: 'community', label: 'Prometheus-compatible sources, PromQL editor and server templates', built: true },
   'monitoring.uptime': { edition: 'community', label: 'Website checks: status, response time and certificate expiry', built: true },
   'dashboards.timeRange': { edition: 'community', label: 'Dashboard time range picker and auto-refresh', built: true },
+  'dashboards.organize': { edition: 'community', label: 'Dashboard folders (nested, with folder permissions), tags, search and starred dashboards', built: true },
   'alerts.pending': { edition: 'community', label: 'Alerts that fire only after a condition holds for N minutes', built: true },
 
   // Pro.
