@@ -28,6 +28,7 @@ import { AppBarService } from '../../core/services/app-bar.service';
 import { DashboardCanvasComponent } from './viewer/dashboard-canvas.component';
 import { ThemeService } from '../../core/services/theme.service';
 import { downloadDataUrl, fileName } from '../../core/export/export';
+import { downloadDashboardFile } from './io/dashboard-file';
 import { History } from '../../core/history/history';
 import { EmbedsService } from '../../core/services/embeds.service';
 import { FilterBarComponent, type OptionsLoader } from './filters/filter-bar.component';
@@ -85,6 +86,25 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     } finally {
       this.exportingPng.set(false);
     }
+  }
+  readonly exportingJson = signal(false);
+
+  /** Dashboards as code: this dashboard and its queries as a JSON file. */
+  downloadJson() {
+    const d = this.dashboard();
+    if (!d) return;
+    this.exportingJson.set(true);
+    this.api.exportFile({ ids: [d.id] }).subscribe({
+      next: (doc) => {
+        downloadDashboardFile(doc, d.title);
+        if (doc.warnings.length) this.error.set(doc.warnings.join(' · '));
+        this.exportingJson.set(false);
+      },
+      error: (e) => {
+        this.error.set(errorText(e));
+        this.exportingJson.set(false);
+      },
+    });
   }
   private titleObserver: IntersectionObserver | null = null;
 

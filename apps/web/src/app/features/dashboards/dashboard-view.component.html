@@ -67,6 +67,11 @@
               [attr.aria-label]="'dashboards.export.dashboardPng' | translate" [attr.title]="'dashboards.export.dashboardPng' | translate">
               <pvx-icon name="down" [size]="18" /></button>
           }
+          @if (d.canEdit && !asRole()) {
+            <button type="button" class="pvx-btn icon-only" (click)="downloadJson()" [disabled]="exportingJson()"
+              [attr.aria-label]="'dashboardIo.exportOne' | translate" [attr.title]="'dashboardIo.exportOne' | translate">
+              <pvx-icon name="code" [size]="18" /></button>
+          }
           <a class="pvx-btn icon-only tv" [routerLink]="['/tv', d.id]" [queryParams]="tvParams()" [attr.aria-label]="'dashboards.tv' | translate" [attr.title]="'dashboards.tv' | translate">
             <pvx-icon name="tv" [size]="18" /></a>
           @if (d.canEdit && !asRole()) {

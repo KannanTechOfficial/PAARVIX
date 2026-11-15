@@ -13,6 +13,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { AdminApiService, type Role, errorText } from '../../core/services/admin-api.service';
 import { DashboardsApiService, type DashboardItem, dashboardRoute } from '../../core/services/dashboards-api.service';
 import { IconComponent } from '../../core/ui/icon.component';
+import { downloadDashboardFile } from './io/dashboard-file';
 
 @Component({
   selector: 'pvx-dashboards',
@@ -29,6 +30,11 @@ import { IconComponent } from '../../core/ui/icon.component';
         @if (canWrite()) {
           <div class="actions">
             <a class="pvx-btn" routerLink="/templates">{{ 'dashboard.tryTemplate' | translate }}</a>
+            <a class="pvx-btn" routerLink="/dashboards/import"><pvx-icon name="up" [size]="18" />{{ 'dashboardIo.importButton' | translate }}</a>
+            @if (items().length) {
+              <button type="button" class="pvx-btn" (click)="exportAll()" [disabled]="exporting()">
+                <pvx-icon name="down" [size]="18" />{{ 'dashboardIo.exportAll' | translate }}</button>
+            }
             <button type="button" class="pvx-btn primary" (click)="creating.set(true)" [disabled]="creating()">
               <pvx-icon name="plus" [size]="18" />{{ 'dashboard.create' | translate }}</button>
           </div>
@@ -172,6 +178,25 @@ export class DashboardsComponent implements OnInit {
   homeName(d: DashboardItem): string {
     const names = this.roles().filter((r) => (r as Role & { homeDashboardId?: string | null }).homeDashboardId === d.id).map((r) => r.name);
     return names.length ? this.t.instant('dashboards.homeFor', { roles: names.join(', ') }) : '';
+  }
+
+  readonly exporting = signal(false);
+
+  /** Every dashboard (and the queries they use) as one file. */
+  exportAll() {
+    this.exporting.set(true);
+    this.error.set('');
+    this.api.exportFile({ all: true }).subscribe({
+      next: (doc) => {
+        downloadDashboardFile(doc, `paarvix-dashboards-${new Date().toISOString().slice(0, 10)}`);
+        if (doc.warnings.length) this.error.set(doc.warnings.join(' · '));
+        this.exporting.set(false);
+      },
+      error: (e) => {
+        this.error.set(errorText(e));
+        this.exporting.set(false);
+      },
+    });
   }
 
   create() {
