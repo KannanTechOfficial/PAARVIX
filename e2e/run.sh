@@ -77,7 +77,7 @@ mkdir -p "$PAARVIX_DATA_DIR"
 
 say "Applying schema to the test database"
 ./node_modules/.bin/prisma generate >/dev/null
-./node_modules/.bin/prisma db push >/dev/null
+./node_modules/.bin/prisma migrate deploy >/dev/null
 
 if [ -z "${E2E_SKIP_BUILD:-}" ]; then
   say "Building shared types, API and web app"
