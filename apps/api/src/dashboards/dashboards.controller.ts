@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { DashboardsService, type DashboardInput } from './dashboards.service';
 import { JwtAuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard, RequirePermissions } from '../access/permissions.guard';
@@ -19,8 +19,40 @@ export class DashboardsController {
   /** ?asRole=<roleId> previews the list another role sees (managers only). */
   @Get()
   @RequirePermissions('dashboards:read')
-  findAll(@CurrentUser() user: AuthUser, @Query('asRole') asRole?: string) {
-    return this.dashboardsService.findAll(user, asRole || undefined);
+  findAll(
+    @CurrentUser() user: AuthUser, @Query('asRole') asRole?: string,
+    @Query('folder') folder?: string, @Query('tag') tag?: string, @Query('q') q?: string, @Query('starred') starred?: string,
+  ) {
+    return this.dashboardsService.findAll(user, asRole || undefined, {
+      folder: folder || undefined, tag: tag || undefined, q: q?.slice(0, 100) || undefined, starred: starred === '1' || starred === 'true',
+    });
+  }
+
+  /** Moves stars a browser kept locally onto the server, once. */
+  @Post('stars')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('dashboards:read')
+  importStars(@Body() body: { ids?: unknown }, @CurrentUser() user: AuthUser) {
+    return this.dashboardsService.importStars(body?.ids, user);
+  }
+
+  @Put(':id/star')
+  @RequirePermissions('dashboards:read')
+  star(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.dashboardsService.setStar(id, user, true);
+  }
+
+  @Delete(':id/star')
+  @RequirePermissions('dashboards:read')
+  unstar(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.dashboardsService.setStar(id, user, false);
+  }
+
+  /** Folder and tags only; does not touch the layout or its version. */
+  @Patch(':id/organize')
+  @RequirePermissions('dashboards:write')
+  organize(@Param('id') id: string, @Body() body: { folderId?: string | null; tags?: string[] }, @CurrentUser() user: AuthUser) {
+    return this.dashboardsService.organize(id, body ?? {}, user);
   }
 
   @Get(':id')
