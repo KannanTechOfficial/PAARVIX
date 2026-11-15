@@ -28,7 +28,10 @@ echarts.use([
 export { echarts };
 
 type Row = Record<string, unknown>;
-export interface RowsResult { fields: string[]; rows: Row[] }
+export interface RowsResult { fields: string[]; rows: Row[]; timeSeries?: boolean }
+
+/** Most series a time-series chart draws. */
+const MAX_TIME_SERIES = 20;
 
 /** Columns whose sampled values are all numbers (or empty). */
 export function numberFields(r: RowsResult | null): string[] {
@@ -46,6 +49,11 @@ export function panelFields(panel: DashboardPanel, r: RowsResult | null) {
   if (r) {
     const wantLabel = panel.viz.label;
     label = wantLabel && r.fields.includes(wantLabel) ? wantLabel : r.fields.find((f) => !nums.includes(f)) ?? r.fields[0] ?? '';
+  }
+  // A time series result (Prometheus) has one column per series, named by its labels: all of them are drawn.
+  if (r?.timeSeries && !panel.viz.series?.length && !panel.viz.value) {
+    const all = r.fields.slice(1).filter((f) => nums.includes(f));
+    return { value: all[0] ?? '', label: r.fields[0], series: all.slice(1, MAX_TIME_SERIES), column: '', numbers: nums };
   }
   const series = (panel.viz.series ?? []).filter((s) => s !== value && nums.includes(s));
   const column = panel.viz.column && r?.fields.includes(panel.viz.column)
@@ -96,7 +104,7 @@ export function panelChartOptions(
   }
   const opt = chartOptions({
     kind,
-    labels: rows.map((row) => row[f.label]),
+    labels: r?.timeSeries || hasClockTimes(rows.map((row) => row[f.label])) ? timeLabels(rows.map((row) => String(row[f.label] ?? ''))) : rows.map((row) => row[f.label]),
     values: rows.map((row) => Number(row[f.value] ?? 0)),
     seriesName: f.value,
     extra: f.series.map((s) => ({ name: s, values: rows.map((row) => Number(row[s] ?? 0)) })),
@@ -124,4 +132,19 @@ export function chartSummary(panel: DashboardPanel, r: RowsResult | null, typeNa
   if (!values.length) return `${typeName}: ${panel.title}`;
   const fmt = (v: number) => formatValue(v, panel.viz);
   return `${typeName}: ${panel.title}. ${r.rows.length} × ${f.value}, ${fmt(Math.min(...values))} – ${fmt(Math.max(...values))}.`;
+}
+
+/** Times on a chart axis: 14:05 within a day, 14-11 14:05 across days, in the viewer's time zone. */
+function timeLabels(iso: string[]): string[] {
+  const times = iso.map((t) => new Date(t));
+  const span = times.length > 1 ? times[times.length - 1].getTime() - times[0].getTime() : 0;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return times.map((d) => (Number.isNaN(d.getTime()) ? '' : span > 86_400_000 ? `${p(d.getDate())}-${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getHours())}:${p(d.getMinutes())}`));
+}
+
+/** Labels that are moments in a day (not plain dates stored at midnight), so they read better as clock times. */
+function hasClockTimes(labels: unknown[]): boolean {
+  if (labels.length < 2) return false;
+  const iso = labels.map((l) => String(l ?? ''));
+  return iso.every((l) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(l)) && iso.some((l) => !/T00:00:00/.test(l));
 }

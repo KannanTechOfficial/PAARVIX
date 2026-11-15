@@ -14,7 +14,9 @@ import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardFilter, type DashboardPanel, type DashboardSection, type FilterValues, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
   CHART_VIZ_TYPES, MAX_IMAGE_DATA_URL, MAX_THRESHOLDS, type PanelThreshold, type PanelVizType, THRESHOLD_TONES,
   defaultRole, effectiveFilterValues, filterValuesFromParams, isEmbedAllowed, needsQuery, upgradeDashboardConfig,
+  DEFAULT_TIME_RANGE, TIME_KEY, refreshMs, resolveTimeRange,
 } from '@paarvix/shared';
+import { TimeRangeBarComponent } from './time/time-range-bar.component';
 import { CompactType, DisplayGrid, Gridster, type GridsterConfig, GridsterItem, type GridsterItemConfig, GridType } from 'angular-gridster2';
 import { AuthService } from '../../core/services/auth.service';
 import { AdminApiService, type AdminUser, type Role, errorText } from '../../core/services/admin-api.service';
@@ -58,7 +60,7 @@ const newId = () => `p${Math.random().toString(36).slice(2, 10)}`;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule, RouterLink, TranslatePipe, IconComponent, PanelComponent, Gridster, GridsterItem, DashboardCanvasComponent,
-    FilterBarComponent, FilterEditorComponent, SharePanelComponent, PanelOptionsEditorComponent,
+    FilterBarComponent, FilterEditorComponent, SharePanelComponent, PanelOptionsEditorComponent, TimeRangeBarComponent,
   ],
   templateUrl: './dashboard-view.component.html',
   styleUrl: './dashboard-view.component.scss',
@@ -99,6 +101,7 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
     this.titleObserver?.disconnect();
     this.appBar.title.set('');
     this.appBar.showTitle.set(false);
@@ -155,10 +158,41 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   readonly filterValues = computed(() => effectiveFilterValues(this.filters(), this.givenFilters()));
   readonly tvParams = computed(() => {
     const p = filterParams(this.filters(), this.givenFilters());
-    return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null));
+    const t = this.query()?.get('t');
+    return { ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null)), ...(t && { t }) };
   });
   readonly loadOptions: OptionsLoader = (filterId, parents) => this.api.filterOptions(this.dashboard()!.id, filterId, this.asRole(), parents);
   readonly editFilters = signal<DashboardFilter[]>([]);
+
+  // ---------- time range and auto-refresh (address: t and refresh) ----------
+  readonly timeConfig = computed(() => upgradeDashboardConfig(this.dashboard()?.config).time ?? null);
+  readonly timeValue = computed(() => {
+    const t = this.query()?.get('t');
+    return t && resolveTimeRange(t) ? t : this.timeConfig()?.default ?? DEFAULT_TIME_RANGE;
+  });
+  readonly refreshValue = computed(() => {
+    const r = this.query()?.get('refresh');
+    return r && (r === 'off' || refreshMs(r)) ? r : this.timeConfig()?.refresh ?? 'off';
+  });
+  /** Filter values plus the time range, which the server reads from the reserved $time key. */
+  readonly panelFilters = computed<FilterValues>(() => (this.timeConfig() ? { ...this.filterValues(), [TIME_KEY]: [this.timeValue()] } : this.filterValues()));
+  readonly editShowTime = signal(false);
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly autoRefresh = effect(() => {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.refreshTimer = null;
+    const ms = this.timeConfig() ? refreshMs(this.refreshValue()) : null;
+    // A relative range moves on with every refresh; the panels reload because refreshKey changes.
+    if (ms && !this.editing()) this.refreshTimer = setInterval(() => this.refresh(), ms);
+  });
+
+  setTime(value: string) {
+    this.router.navigate([], { queryParams: { t: value }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  setRefresh(value: string) {
+    this.router.navigate([], { queryParams: { refresh: value }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
   readonly showFilterEditor = signal(false);
   readonly showShare = signal(false);
 
@@ -311,6 +345,7 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.sections.set(cfg.sections.map((s) => ({ ...s })));
     this.items.set(cfg.panels.map((p) => ({ x: p.x, y: p.y, cols: p.w, rows: p.h, panel: { ...p, viz: { ...p.viz } } })));
     this.editFilters.set(cfg.filters.map((f) => ({ ...f })));
+    this.editShowTime.set(!!cfg.time);
     this.showShare.set(false);
     this.selected.set(null);
     this.editing.set(true);
@@ -491,6 +526,7 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
       sections: this.sections().map((s) => ({ id: s.id, title: s.title.trim() })),
       panels: this.items().map((i) => ({ ...i.panel, x: i.x, y: i.y, w: i.cols, h: i.rows })),
       filters: this.editFilters(),
+      ...(this.editShowTime() && { time: this.timeConfig() ?? {} }),
     };
     this.saving.set(true);
     this.api.save(d.id, { title: this.title.trim(), description: this.description.trim(), config, roleIds: [...this.roleIds], version: d.version }).subscribe({

@@ -7,9 +7,9 @@
 
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import type { QueryResult, QuerySpec, TableSchema } from '@paarvix/shared';
+import type { PromQueryOptions, QueryResult, QuerySpec, TableSchema } from '@paarvix/shared';
 
-export type QueryKind = 'builder' | 'sql';
+export type QueryKind = 'builder' | 'sql' | 'promql';
 
 export interface SourceItem { id: string; name: string; type: string }
 
@@ -43,7 +43,7 @@ export interface HistoryItem {
   datasource: { name: string };
 }
 
-export interface RunBody { datasourceId: string; kind: QueryKind; spec?: QuerySpec; sql?: string }
+export interface RunBody { datasourceId: string; kind: QueryKind; spec?: QuerySpec; sql?: string; prom?: PromQueryOptions; time?: string }
 
 /** Sources whose connector runs SQL. Spreadsheets stay builder-only until DuckDB arrives. */
 export const SQL_SOURCES = new Set(['postgres', 'mysql']);
@@ -61,6 +61,10 @@ export class QueriesApiService {
     return this.http.patch<SavedQuery>(`/api/queries/${encodeURIComponent(id)}`, body);
   }
   remove(id: string) { return this.http.delete(`/api/queries/${encodeURIComponent(id)}`); }
+  /** Prometheus: metric names, label names (of a metric) or values of a label. */
+  promLookup(id: string, body: { kind: 'metrics' | 'labels' | 'values'; metric?: string; label?: string }) {
+    return this.http.post<string[]>(`/api/datasources/${encodeURIComponent(id)}/prometheus/lookup`, body);
+  }
   history() { return this.http.get<HistoryItem[]>('/api/queries/history'); }
   clearHistory() { return this.http.delete('/api/queries/history'); }
 }

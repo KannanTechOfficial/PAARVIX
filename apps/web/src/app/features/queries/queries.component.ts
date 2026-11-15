@@ -10,7 +10,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import type { ColumnSchema, Filter, FilterOp, QuerySpec, TableSchema } from '@paarvix/shared';
+import type { ColumnSchema, Filter, FilterOp, PromQueryOptions, QuerySpec, TableSchema } from '@paarvix/shared';
 import { describeSql } from '@paarvix/shared';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
@@ -20,6 +20,7 @@ import { DashboardsApiService, type DashboardItem } from '../../core/services/da
 import { type HistoryItem, type QueryKind, QueriesApiService, type RunResult, SQL_SOURCES, type SavedQuery, type SourceItem } from './queries-api.service';
 import { ResultChartComponent } from './result-chart.component';
 import { SqlEditorComponent } from './sql-editor.component';
+import { PromqlEditorComponent } from './promql-editor.component';
 
 type AggFn = 'count' | 'sum' | 'avg' | 'min' | 'max';
 interface FilterRow { column: string; op: FilterOp; value: string }
@@ -61,7 +62,7 @@ function csvCell(v: unknown): string {
   selector: 'pvx-queries',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, ScrollingModule, TranslatePipe, IconComponent, SqlEditorComponent, ResultChartComponent],
+  imports: [FormsModule, RouterLink, ScrollingModule, TranslatePipe, IconComponent, SqlEditorComponent, PromqlEditorComponent, ResultChartComponent],
   templateUrl: './queries.component.html',
   styleUrl: './queries.component.scss',
 })
@@ -94,6 +95,9 @@ export class QueriesComponent implements OnInit {
   readonly limit = signal(1000);
   readonly sql = signal('');
   readonly showSql = signal(false);
+  readonly promExpr = signal('');
+  readonly promOptions = signal<PromQueryOptions>({ mode: 'range' });
+  readonly promTime = signal('1h');
 
   // ---- saving ----
   readonly loadedQuery = signal<SavedQuery | null>(null);
@@ -113,6 +117,8 @@ export class QueriesComponent implements OnInit {
   readonly canSave = computed(() => this.auth.can('queries:write'));
   readonly source = computed(() => this.sources().find((s) => s.id === this.sourceId()) ?? null);
   readonly sqlAllowed = computed(() => SQL_SOURCES.has(this.source()?.type ?? ''));
+  readonly isProm = computed(() => this.source()?.type === 'prometheus');
+  readonly metricNames = computed(() => (this.isProm() ? this.schema().map((t) => t.name) : []));
   readonly table = computed(() => this.schema().find((t) => t.name === this.tableName()) ?? null);
   readonly tableColumns = computed(() => this.table()?.columns ?? []);
   readonly numberColumns = computed(() => this.tableColumns().filter((c) => c.type === 'number'));
@@ -148,7 +154,7 @@ export class QueriesComponent implements OnInit {
     return s ? describeSql(s, this.source()?.type === 'mysql' ? 'mysql' : 'postgres') : '';
   });
 
-  readonly canRun = computed(() => !!this.sourceId() && (this.mode() === 'sql' ? !!this.sql().trim() : !!this.table()));
+  readonly canRun = computed(() => !!this.sourceId() && (this.mode() === 'promql' ? !!this.promExpr().trim() : this.mode() === 'sql' ? !!this.sql().trim() : !!this.table()));
 
   ngOnInit() {
     this.api.sources().subscribe({
@@ -207,7 +213,7 @@ export class QueriesComponent implements OnInit {
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
     // Ctrl/Cmd+Enter runs from anywhere on the page; the SQL editor handles its own.
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && this.mode() === 'builder') {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && this.mode() === 'builder' && !this.isProm()) {
       e.preventDefault();
       this.run();
     }
@@ -219,13 +225,14 @@ export class QueriesComponent implements OnInit {
     this.schema.set([]);
     this.tableName.set('');
     this.resetSteps();
-    if (!SQL_SOURCES.has(this.source()?.type ?? '')) this.mode.set('builder');
+    if (this.isProm()) this.mode.set('promql');
+    else if (!SQL_SOURCES.has(this.source()?.type ?? '')) this.mode.set('builder');
     if (!id) return;
     this.api.schema(id).subscribe({
       next: (s) => {
         this.schema.set(s);
         if (then) then();
-        else if (s.length === 1) this.pickTable(s[0].name);
+        else if (s.length === 1 && !this.isProm()) this.pickTable(s[0].name);
       },
       error: (e) => this.error.set(errorText(e)),
     });
@@ -249,6 +256,7 @@ export class QueriesComponent implements OnInit {
 
   setMode(m: QueryKind) {
     if (m === 'sql' && !this.sqlAllowed()) return;
+    if (this.isProm()) m = 'promql';
     if (m === 'sql' && !this.sql().trim() && this.spec()) this.sql.set(this.sqlPreview()); // start from the builder's query
     this.mode.set(m);
     this.result.set(null);
@@ -358,10 +366,7 @@ export class QueriesComponent implements OnInit {
     this.running.set(true);
     this.error.set('');
     this.notice.set('');
-    const body = this.mode() === 'sql'
-      ? { datasourceId: this.sourceId(), kind: 'sql' as const, sql: this.sql() }
-      : { datasourceId: this.sourceId(), kind: 'builder' as const, spec: this.spec()! };
-    this.runSub = this.api.run(body).subscribe({
+    this.runSub = this.api.run({ ...this.body(), time: this.promTime() }).subscribe({
       next: (r) => {
         this.result.set(r);
         this.running.set(false);
@@ -399,7 +404,8 @@ export class QueriesComponent implements OnInit {
   }
 
   // ---------- saved and history ----------
-  private body() {
+  private body(): import('./queries-api.service').RunBody {
+    if (this.mode() === 'promql') return { datasourceId: this.sourceId(), kind: 'promql', sql: this.promExpr(), prom: this.promOptions() };
     return this.mode() === 'sql'
       ? { datasourceId: this.sourceId(), kind: 'sql' as const, sql: this.sql() }
       : { datasourceId: this.sourceId(), kind: 'builder' as const, spec: this.spec()! };
@@ -407,7 +413,7 @@ export class QueriesComponent implements OnInit {
 
   startSave() {
     const q = this.loadedQuery();
-    this.saveName = q?.name ?? this.tableName();
+    this.saveName = q?.name ?? (this.mode() === 'promql' ? '' : this.tableName());
     this.saveShared = q?.visibility === 'shared';
     this.saving.set(true);
   }
@@ -438,7 +444,7 @@ export class QueriesComponent implements OnInit {
 
   openSaved(q: SavedQuery) {
     this.loadedQuery.set(q);
-    this.applyQuery(q.datasourceId, q.kind, q.kind === 'builder' ? (q.querySpec as QuerySpec) : null, q.sql);
+    this.applyQuery(q.datasourceId, q.kind, q.kind === 'sql' ? null : (q.querySpec as QuerySpec), q.sql);
   }
 
   openHistory(h: HistoryItem) {
@@ -453,6 +459,13 @@ export class QueriesComponent implements OnInit {
       return;
     }
     this.pickSource(datasourceId, () => {
+      if (kind === 'promql') {
+        this.mode.set('promql');
+        this.promExpr.set(sql ?? '');
+        this.promOptions.set({ mode: 'range', ...((spec as unknown as PromQueryOptions | null) ?? {}) });
+        this.run();
+        return;
+      }
       if (kind === 'sql') {
         this.mode.set('sql');
         this.sql.set(sql ?? '');
@@ -514,6 +527,8 @@ export class QueriesComponent implements OnInit {
   newQuery() {
     this.loadedQuery.set(null);
     this.sql.set('');
+    this.promExpr.set('');
+    this.promOptions.set({ mode: 'range' });
     this.resetSteps();
     this.tableName.set('');
   }
@@ -526,7 +541,7 @@ export class QueriesComponent implements OnInit {
   }
 
   historyLabel(h: HistoryItem): string {
-    if (h.kind === 'sql') return (h.sql ?? '').replace(/\s+/g, ' ').slice(0, 60);
+    if (h.kind === 'sql' || h.kind === 'promql') return (h.sql ?? '').replace(/\s+/g, ' ').slice(0, 60);
     const s = h.querySpec;
     if (!s) return '—';
     const parts = [s.table];

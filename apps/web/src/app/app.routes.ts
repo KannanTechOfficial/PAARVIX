@@ -101,6 +101,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/alerts/alerts.component').then((m) => m.AlertsComponent),
       },
       {
+        path: 'uptime',
+        canActivate: [permissionGuard('datasources:read')],
+        loadComponent: () => import('./features/uptime/uptime.component').then((m) => m.UptimeComponent),
+      },
+      {
         path: 'templates',
         canActivate: [permissionGuard('templates:apply')],
         loadComponent: () =>

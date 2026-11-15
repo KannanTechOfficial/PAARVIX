@@ -45,7 +45,9 @@ export class TvComponent implements OnInit, OnDestroy {
   readonly filterValues = computed(() => {
     const filters = upgradeDashboardConfig(this.dashboard()?.config).filters;
     const q = this.route.snapshot.queryParamMap;
-    return effectiveFilterValues(filters, filterValuesFromParams((k) => q.getAll(k), filters));
+    const values = effectiveFilterValues(filters, filterValuesFromParams((k) => q.getAll(k), filters));
+    const t = q.get('t');
+    return t ? { ...values, $time: [t] } : values; // the time range, read by the server from the reserved $time key
   });
   readonly filterLine = computed(() => filterSummary(upgradeDashboardConfig(this.dashboard()?.config).filters, this.filterValues(), this.t));
 

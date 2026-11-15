@@ -27,8 +27,9 @@ interface Rule {
   cron: string | null;
   recipients: string[];
   cooldownMinutes: number;
+  forMinutes: number;
   enabled: boolean;
-  state: 'ok' | 'firing' | 'error';
+  state: 'ok' | 'pending' | 'firing' | 'error';
   lastValue: number | null;
   lastRunAt: string | null;
   nextRunAt: string;
@@ -66,12 +67,13 @@ interface Draft {
   cron: string;
   recipients: string;
   cooldownMinutes: number;
+  forMinutes: number;
   enabled: boolean;
 }
 
 const blank = (): Draft => ({
   id: null, name: '', queryId: '', condition: 'threshold', column: '', operator: 'gt', threshold: null, changePercent: 20,
-  scheduleKind: 'interval', intervalMinutes: 60, cron: '0 9 * * 1-5', recipients: '', cooldownMinutes: 60, enabled: true,
+  scheduleKind: 'interval', intervalMinutes: 60, cron: '0 9 * * 1-5', recipients: '', cooldownMinutes: 60, forMinutes: 0, enabled: true,
 });
 
 interface Smtp {
@@ -144,7 +146,7 @@ interface Smtp {
               </select></label>
             @if (d.scheduleKind === 'interval') {
               <label class="pvx-field"><span>{{ 'alerts.interval' | translate }}</span>
-                <input class="pvx-input" name="interval" type="number" min="5" [(ngModel)]="d.intervalMinutes" /></label>
+                <input class="pvx-input" name="interval" type="number" min="1" [(ngModel)]="d.intervalMinutes" /></label>
             } @else {
               <label class="pvx-field"><span>{{ 'alerts.cron' | translate }}</span>
                 <input class="pvx-input mono" name="cron" [(ngModel)]="d.cron" />
@@ -153,6 +155,9 @@ interface Smtp {
             <label class="pvx-field wide"><span>{{ 'alerts.recipients' | translate }}</span>
               <input class="pvx-input" name="recipients" [(ngModel)]="d.recipients" autocomplete="off" />
               <small>{{ 'alerts.recipientsHint' | translate }}</small></label>
+            <label class="pvx-field"><span>{{ 'alerts.forMinutes' | translate }}</span>
+              <input class="pvx-input" name="forMinutes" type="number" min="0" max="1440" [(ngModel)]="d.forMinutes" />
+              <small>{{ 'alerts.forMinutesHint' | translate }}</small></label>
             <label class="pvx-field"><span>{{ 'alerts.cooldown' | translate }}</span>
               <input class="pvx-input" name="cooldown" type="number" min="0" [(ngModel)]="d.cooldownMinutes" />
               <small>{{ 'alerts.cooldownHint' | translate }}</small></label>
@@ -258,6 +263,7 @@ interface Smtp {
     .event p { margin: 4px 0; font-size: 14px; }
     .badge { display: inline-block; margin-right: 8px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
       background: color-mix(in srgb, var(--pvx-primary) 12%, transparent); color: var(--pvx-link); }
+    .badge.pending { background: var(--pvx-warn-bg); color: var(--pvx-warn-text); }
     .badge.firing, .badge.fired, .badge.renotified, .badge.error { background: var(--pvx-danger-bg); color: var(--pvx-danger); }
     .badge.ok, .badge.resolved { background: color-mix(in srgb, var(--pvx-accent, #14B8A6) 15%, transparent); }
   `],

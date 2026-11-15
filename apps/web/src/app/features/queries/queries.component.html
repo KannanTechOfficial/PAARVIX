@@ -11,6 +11,7 @@
       <p>{{ 'queries.subtitle' | translate }}</p>
     </div>
     <div class="actions">
+      @if (!isProm()) {
       <div class="seg" role="tablist" [attr.aria-label]="'queries.mode' | translate">
         <button type="button" role="tab" [class.on]="mode() === 'builder'" [attr.aria-selected]="mode() === 'builder'" (click)="setMode('builder')">
           {{ 'queries.builder' | translate }}
@@ -20,6 +21,7 @@
           {{ 'queries.sql' | translate }}
         </button>
       </div>
+      }
       <button class="pvx-btn" type="button" (click)="newQuery()">{{ 'queries.new' | translate }}</button>
       @if (canSave()) {
         <button class="pvx-btn" type="button" (click)="startSave()" [disabled]="!canRun()">{{ 'common.save' | translate }}</button>
@@ -95,7 +97,7 @@
               <li [class.on]="loadedQuery()?.id === q.id">
                 <button type="button" class="item" (click)="openSaved(q)">
                   <strong>{{ q.name }}</strong>
-                  <span>{{ q.datasource.name }} · {{ (q.kind === 'sql' ? 'queries.sql' : 'queries.builder') | translate }}
+                  <span>{{ q.datasource.name }} · {{ (q.kind === 'sql' ? 'queries.sql' : q.kind === 'promql' ? 'prom.promql' : 'queries.builder') | translate }}
                     @if (q.visibility === 'shared') { · {{ 'queries.shared' | translate }} }
                     @if (!isMine(q)) { · {{ q.creator.name }} }</span>
                 </button>
@@ -263,6 +265,13 @@
             }
           }
 
+          @if (mode() === 'promql' && sourceId()) {
+            <div class="step block">
+              <pvx-promql-editor [sourceId]="sourceId()" [metrics]="metricNames()" [expr]="promExpr()" [options]="promOptions()" [time]="promTime()"
+                (exprChange)="promExpr.set($event)" (optionsChange)="promOptions.set($event)" (timeChange)="promTime.set($event)" (run)="run()" />
+            </div>
+          }
+
           @if (mode() === 'sql' && sourceId()) {
             <div class="step block">
               <pvx-sql-editor [value]="sql()" [schema]="schema()" (changed)="sql.set($event)" (run)="run()" />
@@ -306,7 +315,7 @@
               </div>
             }
           </div>
-        } @else if (!running() && !error() && (mode() === 'sql' ? !!sourceId() : !table())) {
+        } @else if (!running() && !error() && mode() !== 'promql' && (mode() === 'sql' ? !!sourceId() : !table())) {
           <p class="start">{{ (sourceId() ? (mode() === 'sql' ? 'queries.startSql' : 'queries.startTable') : 'queries.startSource') | translate }}</p>
         }
       </section>

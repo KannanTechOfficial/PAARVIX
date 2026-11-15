@@ -23,7 +23,8 @@
     "dark": "Dark mode",
     "openMenu": "Open menu",
     "license": "Licence",
-    "alerts": "Alerts"
+    "alerts": "Alerts",
+    "uptime": "Website checks"
   },
   "auth": {
     "login": "Login",
@@ -90,7 +91,25 @@
     "remove": "Remove",
     "open": "Open dashboard",
     "failed": "Could not change this template. Only admins can do this.",
-    "connectFirst": "Connect a data source first"
+    "connectFirst": "Connect a data source first",
+    "monitoring": {
+      "badge": "MONITORING",
+      "servers": "Servers",
+      "serversText": "Watch every server through Prometheus and node_exporter: CPU, memory, disk, network, load and uptime.",
+      "serverOverview": "Server overview, one server at a time",
+      "serverFleet": "Server fleet: every server with colour warnings",
+      "serverAlerts": "Ready alerts: server down, CPU, disk",
+      "openFleet": "Server fleet",
+      "openOverview": "Server overview",
+      "source": "Prometheus data source",
+      "connectProm": "Connect Prometheus first",
+      "uptime": "Website uptime",
+      "uptimeText": "Check your websites every minute and see when one is down, slow or its certificate is about to expire.",
+      "uptimeStatus": "Status and response time",
+      "uptimeTls": "Certificate expiry",
+      "uptimeAlerts": "Ready alerts: website down, certificate expiring",
+      "openUptime": "Uptime dashboard"
+    }
   },
   "datasources": {
     "test": "Test",
@@ -113,7 +132,9 @@
       "csv": "CSV file",
       "sqlite": "SQLite",
       "rest": "REST API",
-      "json": "JSON data"
+      "json": "JSON data",
+      "prometheus": "Prometheus",
+      "uptime": "Website checks"
     },
     "excelFile": "Excel file (.xlsx)",
     "excelHint": "Only .xlsx files up to 50 MB are accepted.",
@@ -205,7 +226,11 @@
     "jsonData": "JSON data",
     "jsonHint": "Paste up to 5 MB of JSON. It is stored encrypted.",
     "errWrongFile": "Please choose an .xlsx, .csv or SQLite (.sqlite, .db) file.",
-    "errHeaders": "Write each header on its own line as Name: value."
+    "errHeaders": "Write each header on its own line as Name: value.",
+    "promHint": "Prometheus, VictoriaMetrics, Thanos or Mimir. Paarvix only reads: it runs queries and never changes anything.",
+    "promUrl": "Server address",
+    "promLanHint": "A server on your local network must be allowed by an administrator with PAARVIX_PROMETHEUS_ALLOWED_HOSTS.",
+    "uptimeHint": "The websites added on the Website checks page, as data: their status, response times and certificate expiry."
   },
   "admin": {
     "actions": "Actions",
@@ -972,7 +997,8 @@
     "state": {
       "ok": "Normal",
       "firing": "Firing",
-      "error": "Problem"
+      "error": "Problem",
+      "pending": "Waiting"
     },
     "lastRun": "Last checked",
     "never": "Not checked yet",
@@ -993,7 +1019,9 @@
     "ran": "Checked.",
     "errLoad": "Could not load alerts.",
     "errSave": "Could not save this alert.",
-    "emailOff": "Email is not set up yet. Ask a Super Admin to set it up in Settings."
+    "emailOff": "Email is not set up yet. Ask a Super Admin to set it up in Settings.",
+    "forMinutes": "For (minutes)",
+    "forMinutesHint": "Fire only when the condition has held this long. 0 fires at once."
   },
   "panelx": {
     "more": "More options",
@@ -1157,5 +1185,89 @@
       "none": "Do not repeat",
       "hint": "One copy of this panel per value chosen in a multi-choice filter."
     }
+  },
+  "prom": {
+    "promql": "PromQL",
+    "picker": "Pick a metric",
+    "metric": "Metric",
+    "function": "Function",
+    "fn": {
+      "none": "Value as it is",
+      "rate": "Rate per second",
+      "increase": "Increase",
+      "avg": "Average",
+      "sum": "Total",
+      "max": "Highest",
+      "min": "Lowest"
+    },
+    "by": "For each",
+    "byNothing": "Everything together",
+    "label": "Label",
+    "addLabel": "Add a label filter",
+    "use": "Use this",
+    "expr": "PromQL expression",
+    "mode": "Result",
+    "range": "Over time",
+    "instant": "Latest values",
+    "legend": "Series name",
+    "runOver": "Try over",
+    "hint": "Press Ctrl+Enter to run. Write {{w}} as a rate window that suits the chart, and {{f}} to use a dashboard filter named server."
+  },
+  "time": {
+    "title": "Time range",
+    "range": "Show the last",
+    "custom": "Custom range…",
+    "from": "From",
+    "to": "To",
+    "apply": "Apply",
+    "invalid": "The start must be before the end, at most 400 days apart.",
+    "refresh": "Refresh by itself",
+    "preset": {
+      "15m": "Last 15 minutes",
+      "1h": "Last hour",
+      "6h": "Last 6 hours",
+      "24h": "Last 24 hours",
+      "7d": "Last 7 days"
+    },
+    "every": {
+      "off": "No auto-refresh",
+      "10s": "Every 10 seconds",
+      "30s": "Every 30 seconds",
+      "1m": "Every minute",
+      "5m": "Every 5 minutes"
+    },
+    "showPicker": "Show a time range picker and auto-refresh"
+  },
+  "uptime": {
+    "title": "Website checks",
+    "subtitle": "Paarvix checks each address on a timer: is it up, how fast it answers, and when its certificate expires.",
+    "template": "Uptime dashboard",
+    "name": "Name",
+    "url": "Address",
+    "every": "Check every",
+    "interval": {
+      "30": "30 seconds",
+      "60": "minute",
+      "300": "5 minutes",
+      "900": "15 minutes",
+      "3600": "hour"
+    },
+    "add": "Add website",
+    "status": "Status",
+    "latency": "Response",
+    "tls": "Certificate",
+    "lastChecked": "Last checked",
+    "actions": "Actions",
+    "paused": "Paused",
+    "waiting": "Waiting",
+    "up": "Up",
+    "down": "Down",
+    "checkNow": "Check now",
+    "pause": "Pause",
+    "resume": "Resume",
+    "remove": "Remove",
+    "empty": "No websites yet. Add one above.",
+    "confirmRemove": "Remove the check for {{name}} and its history?",
+    "days": "{{n}} days left"
   }
 }

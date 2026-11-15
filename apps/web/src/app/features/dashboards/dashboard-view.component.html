@@ -84,6 +84,8 @@
         <section class="pvx-panel settings">
           <label class="pvx-field"><span>{{ 'dashboards.description' | translate }}</span>
             <input class="pvx-input" [(ngModel)]="description" (ngModelChange)="record('description')" maxlength="300" /></label>
+          <label class="pvx-check"><input type="checkbox" [ngModel]="editShowTime()" (ngModelChange)="editShowTime.set($event)" />
+            <span>{{ 'time.showPicker' | translate }}</span></label>
           <fieldset>
             <legend>{{ 'dashboards.sections' | translate }}</legend>
             <p class="hint">{{ 'dashboards.sectionsHint' | translate }}</p>
@@ -308,6 +310,9 @@
       @if (filters().length) {
         <pvx-filter-bar [filters]="filters()" [values]="filterValues()" [loader]="loadOptions" (changed)="setFilters($event)" (reset)="resetFilters()" />
       }
+      @if (timeConfig()) {
+        <pvx-time-range-bar [value]="timeValue()" [refresh]="refreshValue()" (changed)="setTime($event)" (refreshChange)="setRefresh($event)" />
+      }
       @if (panels().length === 0) {
         <div class="pvx-empty">
           <p>{{ 'dashboards.emptyView' | translate }}</p>
@@ -315,7 +320,7 @@
         </div>
       } @else {
         <!-- Composed for the screen it is on: see dashboard-canvas. -->
-        <pvx-dashboard-canvas [dashboardId]="d.id" [config]="d.config" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filterValues()" (refresh)="refresh()" />
+        <pvx-dashboard-canvas [dashboardId]="d.id" [config]="d.config" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="panelFilters()" (refresh)="refresh()" />
       }
     }
   } @else if (!error()) {
