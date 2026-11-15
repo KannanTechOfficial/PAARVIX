@@ -21,6 +21,7 @@ import { DatasourcesService } from '../datasources/datasources.service';
 import { type AuthUser, can, toSecurityContext } from '../access/auth-user';
 import { SettingsService } from '../settings/settings.service';
 import { RolesService } from '../access/roles.service';
+import { type FolderMap, cleanTags, folderGrants, folderMap } from './folder-tree';
 
 export interface DashboardInput {
   title?: string;
@@ -28,7 +29,19 @@ export interface DashboardInput {
   config?: DashboardConfig;
   roleIds?: string[];
   version?: number;
+  folderId?: string | null;
+  tags?: string[];
 }
+
+/** Narrows the dashboard list. folder "root" means the top level. */
+export interface DashboardListFilter {
+  folder?: string;
+  tag?: string;
+  q?: string;
+  starred?: boolean;
+}
+
+export const MAX_STARS_IMPORT = 50;
 
 type Row = Prisma.DashboardGetPayload<{ include: { viewers: true; creator: { select: { id: true; name: true } } } }>;
 
@@ -123,13 +136,25 @@ export class DashboardsService {
    * Whether this user may open the dashboard. Editors see every dashboard. Everyone else sees a built
    * dashboard only when their role is on its list. asRoleId previews what another role would see.
    */
-  private visible(d: Row, user: AuthUser, asRoleId?: string): boolean {
+  private visible(d: Row, user: AuthUser, asRoleId: string | undefined, folders: FolderMap): boolean {
     // A locked role sees its home dashboard and nothing else, whatever address is typed.
     if (user.locked && !asRoleId) return d.id === user.homeDashboardId;
     if (isTemplate(d)) return true; // unchanged: template screens apply their own checks
     if (!asRoleId && can(user, 'dashboards:write')) return true;
     const roleId = asRoleId ?? user.roleId;
-    return d.viewers.some((v) => v.roleId === roleId);
+    // A role on the dashboard itself, or on its folder or any folder above it.
+    return d.viewers.some((v) => v.roleId === roleId) || folderGrants(d.folderId, roleId, folders);
+  }
+
+  /** Every folder with the roles that may view it. Folder counts are small, so one query per request is fine. */
+  async folderMap(): Promise<FolderMap> {
+    const rows = await this.prisma.folder.findMany({ select: { id: true, parentId: true, viewers: { select: { roleId: true } } } });
+    return folderMap(rows.map((f) => ({ id: f.id, parentId: f.parentId, roleIds: f.viewers.map((v) => v.roleId) })));
+  }
+
+  private async starsOf(userId: string): Promise<Set<string>> {
+    const rows = await this.prisma.dashboardStar.findMany({ where: { userId }, select: { dashboardId: true } });
+    return new Set(rows.map((r) => r.dashboardId));
   }
 
   /** Previewing as another role is only for people who manage dashboards and can see roles. */
@@ -139,7 +164,7 @@ export class DashboardsService {
     return asRoleId;
   }
 
-  private view(d: Row, user: AuthUser) {
+  private view(d: Row, user: AuthUser, starred = false) {
     const manager = can(user, 'dashboards:write');
     return {
       id: d.id,
@@ -151,6 +176,9 @@ export class DashboardsService {
       version: d.version,
       updatedAt: d.updatedAt,
       creator: d.creator,
+      folderId: d.folderId ?? null,
+      tags: d.tags ?? [],
+      starred,
       // Who can view is shown only to people who can change it.
       roleIds: manager ? d.viewers.map((v) => v.roleId) : undefined,
       canEdit: manager && !isTemplate(d),
@@ -164,13 +192,85 @@ export class DashboardsService {
     });
   }
 
-  async findAll(user: AuthUser, asRoleId?: string) {
+  async findAll(user: AuthUser, asRoleId?: string, filter: DashboardListFilter = {}) {
     const role = this.previewRole(user, asRoleId);
-    const all = await this.prisma.dashboard.findMany({
-      include: { viewers: true, creator: { select: { id: true, name: true } } },
-      orderBy: { updatedAt: 'desc' },
-    });
-    return all.filter((d) => this.visible(d, user, role)).map((d) => this.view(d, user));
+    const [all, folders, stars] = await Promise.all([
+      this.prisma.dashboard.findMany({
+        include: { viewers: true, creator: { select: { id: true, name: true } } },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      this.folderMap(),
+      this.starsOf(user.id),
+    ]);
+    const tag = filter.tag?.trim().replace(/^#/, '').toLowerCase();
+    const q = filter.q?.trim().toLowerCase();
+    return all
+      .filter((d) => this.visible(d, user, role, folders))
+      .filter((d) => !filter.folder || (filter.folder === 'root' ? !d.folderId : d.folderId === filter.folder))
+      .filter((d) => !tag || (d.tags ?? []).includes(tag))
+      .filter((d) => !filter.starred || stars.has(d.id))
+      .filter((d) => !q || d.title.toLowerCase().includes(q) || (d.description ?? '').toLowerCase().includes(q) || (d.tags ?? []).some((t) => t.includes(q)))
+      .map((d) => this.view(d, user, stars.has(d.id)));
+  }
+
+  /** Stars or un-stars a dashboard for the caller. Only dashboards the caller may open can be starred. */
+  async setStar(id: string, user: AuthUser, on: boolean) {
+    const d = await this.load(id);
+    if (!d || !this.visible(d, user, undefined, await this.folderMap())) throw new NotFoundException('Dashboard not found');
+    if (on) {
+      await this.prisma.dashboardStar.upsert({
+        where: { userId_dashboardId: { userId: user.id, dashboardId: id } },
+        create: { userId: user.id, dashboardId: id },
+        update: {},
+      });
+    } else {
+      await this.prisma.dashboardStar.deleteMany({ where: { userId: user.id, dashboardId: id } });
+    }
+    return { id, starred: on };
+  }
+
+  /** One-time move of stars kept in a browser before stars were stored on the server. Unknown or hidden ids are skipped. */
+  async importStars(raw: unknown, user: AuthUser) {
+    if (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string')) throw new BadRequestException('ids must be a list');
+    const ids = [...new Set(raw as string[])].slice(0, MAX_STARS_IMPORT);
+    if (!ids.length) return { imported: 0 };
+    const [rows, folders] = await Promise.all([
+      this.prisma.dashboard.findMany({ where: { id: { in: ids } }, include: { viewers: true, creator: { select: { id: true, name: true } } } }),
+      this.folderMap(),
+    ]);
+    const ok = rows.filter((d) => this.visible(d, user, undefined, folders)).map((d) => d.id);
+    const n = await this.prisma.dashboardStar.createMany({ data: ok.map((dashboardId) => ({ userId: user.id, dashboardId })), skipDuplicates: true });
+    return { imported: n.count };
+  }
+
+  private async cleanFolder(raw: unknown): Promise<string | null> {
+    if (raw === null || raw === '' || raw === 'root') return null;
+    if (typeof raw !== 'string') throw new BadRequestException('folderId must be a folder id');
+    if (!(await this.prisma.folder.findUnique({ where: { id: raw }, select: { id: true } }))) throw new BadRequestException('That folder does not exist');
+    return raw;
+  }
+
+  private tagsOf(raw: unknown): string[] {
+    const tags = cleanTags(raw);
+    if (tags === 'invalid') throw new BadRequestException('Tags: at most 10, each up to 30 characters');
+    return tags;
+  }
+
+  /**
+   * Files a dashboard in a folder and sets its tags. These only organise the list, so they do not change the
+   * dashboard's version or need the latest version, and template dashboards can be filed too.
+   */
+  async organize(id: string, input: { folderId?: string | null; tags?: string[] }, user: AuthUser) {
+    const d = await this.load(id);
+    if (!d) throw new NotFoundException('Dashboard not found');
+    const data: Prisma.DashboardUpdateInput = {};
+    if (input?.folderId !== undefined) {
+      const folderId = await this.cleanFolder(input.folderId);
+      data.folder = folderId ? { connect: { id: folderId } } : { disconnect: true };
+    }
+    if (input?.tags !== undefined) data.tags = this.tagsOf(input.tags);
+    const saved = await this.prisma.dashboard.update({ where: { id }, data, include: { viewers: true, creator: { select: { id: true, name: true } } } });
+    return this.view(saved, user, (await this.starsOf(user.id)).has(id));
   }
 
   async findById(id: string, caller: AuthUser, asRoleId?: string, asUserId?: string) {
@@ -178,8 +278,8 @@ export class DashboardsService {
     const role = this.previewRole(caller, asRoleId);
     const d = await this.load(id);
     // "Not found" for both cases, so ids of hidden dashboards are not confirmed.
-    if (!d || !this.visible(d, user, role)) throw new NotFoundException('Dashboard not found');
-    return this.view(d, user);
+    if (!d || !this.visible(d, user, role, await this.folderMap())) throw new NotFoundException('Dashboard not found');
+    return this.view(d, user, (await this.starsOf(caller.id)).has(d.id));
   }
 
   private async cleanRoles(roleIds: unknown): Promise<string[]> {
@@ -252,6 +352,8 @@ export class DashboardsService {
     const title = text(input?.title, 120).trim();
     if (title.length < 2) throw new BadRequestException('Title must be at least 2 characters');
     const roleIds = await this.cleanRoles(input.roleIds);
+    const folderId = input.folderId !== undefined ? await this.cleanFolder(input.folderId) : null;
+    const tags = this.tagsOf(input.tags);
     const d = await this.prisma.dashboard.create({
       data: {
         title,
@@ -259,6 +361,8 @@ export class DashboardsService {
         slug: `d-${randomBytes(6).toString('hex')}`,
         config: emptyDashboardConfig() as unknown as Prisma.InputJsonValue,
         createdBy: user.id,
+        folderId,
+        tags,
         viewers: { create: roleIds.map((roleId) => ({ roleId })) },
       },
       include: { viewers: true, creator: { select: { id: true, name: true } } },
@@ -280,6 +384,11 @@ export class DashboardsService {
       data.title = title;
     }
     if (input.description !== undefined) data.description = text(input.description, 300).trim() || null;
+    if (input.folderId !== undefined) {
+      const folderId = await this.cleanFolder(input.folderId);
+      data.folder = folderId ? { connect: { id: folderId } } : { disconnect: true };
+    }
+    if (input.tags !== undefined) data.tags = this.tagsOf(input.tags);
     if (input.config !== undefined) data.config = (await this.cleanConfig(input.config, user)) as unknown as Prisma.InputJsonValue;
 
     const roleIds = input.roleIds !== undefined ? await this.cleanRoles(input.roleIds) : null;
@@ -295,7 +404,7 @@ export class DashboardsService {
       }
       return tx.dashboard.findUniqueOrThrow({ where: { id }, include: { viewers: true, creator: { select: { id: true, name: true } } } });
     });
-    return this.view(saved, user);
+    return this.view(saved, user, (await this.starsOf(user.id)).has(id));
   }
 
   async remove(id: string) {
@@ -314,7 +423,7 @@ export class DashboardsService {
     const user = await this.actAs(caller, asUserId);
     const role = this.previewRole(caller, asRoleId);
     const d = await this.load(id);
-    if (!d || isTemplate(d) || !this.visible(d, user, role)) throw new NotFoundException('Dashboard not found');
+    if (!d || isTemplate(d) || !this.visible(d, user, role, await this.folderMap())) throw new NotFoundException('Dashboard not found');
     return this.runPanel(d.config, panelId, user, rawFilters);
   }
 
@@ -323,7 +432,7 @@ export class DashboardsService {
     const user = await this.actAs(caller, asUserId);
     const role = this.previewRole(caller, asRoleId);
     const d = await this.load(id);
-    if (!d || isTemplate(d) || !this.visible(d, user, role)) throw new NotFoundException('Dashboard not found');
+    if (!d || isTemplate(d) || !this.visible(d, user, role, await this.folderMap())) throw new NotFoundException('Dashboard not found');
     return this.runFilterOptions(d.config, filterId, user, rawFilters);
   }
 

@@ -15,6 +15,7 @@
     "monitoring.uptime",
     "dashboards.timeRange",
     "alerts.pending",
-    "dashboards.io"
+    "dashboards.io",
+    "dashboards.organize"
   ]
 }

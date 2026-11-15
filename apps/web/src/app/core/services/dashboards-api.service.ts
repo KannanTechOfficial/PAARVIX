@@ -24,7 +24,22 @@ export interface DashboardItem {
   creator: { id: string; name: string };
   roleIds?: string[];
   canEdit: boolean;
+  folderId: string | null;
+  tags: string[];
+  starred: boolean;
 }
+
+export interface FolderItem {
+  id: string;
+  name: string;
+  parentId: string | null;
+  dashboardCount: number;
+  /** Only sent to people who may change it. */
+  roleIds?: string[];
+}
+
+/** Where stars were kept in the browser before they moved to the server. */
+const LOCAL_STARS_KEY = 'pvx.favouriteDashboards';
 
 export interface PanelResult extends QueryResult { durationMs: number; ranAt: string }
 
@@ -49,7 +64,7 @@ export class DashboardsApiService {
   get(id: string, asRole?: string | null) {
     return this.http.get<DashboardItem>(`/api/dashboards/${encodeURIComponent(id)}`, { params: this.params(asRole) });
   }
-  create(body: { title: string; description?: string; roleIds?: string[] }) { return this.http.post<DashboardItem>('/api/dashboards', body); }
+  create(body: { title: string; description?: string; roleIds?: string[]; folderId?: string | null; tags?: string[] }) { return this.http.post<DashboardItem>('/api/dashboards', body); }
   save(id: string, body: { title?: string; description?: string; config?: DashboardConfig; roleIds?: string[]; version: number }) {
     return this.http.put<DashboardItem>(`/api/dashboards/${encodeURIComponent(id)}`, body);
   }
@@ -60,6 +75,45 @@ export class DashboardsApiService {
   filterOptions(id: string, filterId: string, asRole?: string | null, filters?: FilterValues) {
     return this.http.post<{ options: string[] }>(`/api/dashboards/${encodeURIComponent(id)}/filters/${encodeURIComponent(filterId)}/options`, { filters: filters ?? {} }, { params: this.params(asRole) });
   }
+  folders() { return this.http.get<FolderItem[]>('/api/folders'); }
+  createFolder(body: { name: string; parentId?: string | null; roleIds?: string[] }) { return this.http.post<FolderItem>('/api/folders', body); }
+  updateFolder(id: string, body: { name?: string; parentId?: string | null; roleIds?: string[] }) {
+    return this.http.patch<FolderItem>(`/api/folders/${encodeURIComponent(id)}`, body);
+  }
+  /** moveTo: where the contents go ("root" for the top level); leave it out for an empty folder. */
+  removeFolder(id: string, moveTo?: string) {
+    return this.http.delete(`/api/folders/${encodeURIComponent(id)}`, { params: moveTo ? new HttpParams().set('moveTo', moveTo) : undefined });
+  }
+  organize(id: string, body: { folderId?: string | null; tags?: string[] }) {
+    return this.http.patch<DashboardItem>(`/api/dashboards/${encodeURIComponent(id)}/organize`, body);
+  }
+  star(id: string, on: boolean) {
+    const url = `/api/dashboards/${encodeURIComponent(id)}/star`;
+    return on ? this.http.put<{ starred: boolean }>(url, {}) : this.http.delete<{ starred: boolean }>(url);
+  }
+
+  /**
+   * Stars used to be kept only in this browser. Sends any found to the server once, then forgets them here.
+   * Calls done() when there was nothing to send or the server took them.
+   */
+  migrateLocalStars(done: () => void) {
+    let ids: string[] = [];
+    try {
+      const v = JSON.parse(localStorage.getItem(LOCAL_STARS_KEY) ?? '[]');
+      if (Array.isArray(v)) ids = v.filter((x): x is string => typeof x === 'string').slice(0, 50);
+    } catch {
+      /* no storage: nothing to move */
+    }
+    if (!ids.length) return done();
+    this.http.post<{ imported: number }>('/api/dashboards/stars', { ids }).subscribe({
+      next: () => {
+        try { localStorage.removeItem(LOCAL_STARS_KEY); } catch { /* ignore */ }
+        done();
+      },
+      error: () => done(),
+    });
+  }
+
   shares(id: string) { return this.http.get<ShareLinkView[]>(`/api/dashboards/${encodeURIComponent(id)}/shares`); }
   createShare(id: string, body: ShareLinkInput) { return this.http.post<ShareLinkView>(`/api/dashboards/${encodeURIComponent(id)}/shares`, body); }
   updateShare(id: string, linkId: string, body: ShareLinkInput & { removePassword?: boolean }) {

@@ -58,6 +58,13 @@ test.describe('accessibility', () => {
     await expectAccessible(page);
   });
 
+  test('dashboard list with folders and tags has no serious or critical issues', async ({ page }) => {
+    await page.goto('/dashboards');
+    await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Sample College/ }).first()).toBeVisible();
+    await expectAccessible(page);
+  });
+
   test.describe('signed out', () => {
     test.use({ signedIn: false });
     test('login page has no serious or critical issues', async ({ page }) => {

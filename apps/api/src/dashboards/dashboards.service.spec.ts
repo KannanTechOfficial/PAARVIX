@@ -23,6 +23,8 @@ function setup() {
     qs: { id: 'qs', createdBy: 'u9', visibility: 'shared', datasourceId: 'ds1', kind: 'sql', sql: 'select dept from t where dept in ({{dept}})', datasource: { type: 'sqlite' } },
     qp: { id: 'qp', createdBy: 'u9', visibility: 'private', datasourceId: 'ds1', kind: 'builder', querySpec: { table: 'results' } },
   };
+  const folders: any[] = [{ id: 'f1', parentId: null, viewers: [{ roleId: 'r-view' }] }, { id: 'f2', parentId: 'f1', viewers: [] }];
+  const stars: string[] = [];
   const tx = {
     dashboard: { updateMany: jest.fn(async () => ({ count: 1 })), update: jest.fn(), findUniqueOrThrow: jest.fn(async () => dash) },
     dashboardRole: { deleteMany: jest.fn(), createMany: jest.fn() },
@@ -33,6 +35,12 @@ function setup() {
       findMany: jest.fn(async () => [dash, tpl, hidden]),
       create: jest.fn(async ({ data }: any) => ({ ...dash, ...data, viewers: [] })),
       delete: jest.fn(),
+    },
+    folder: { findMany: jest.fn(async () => folders), findUnique: jest.fn(async ({ where }: any) => folders.find((f: any) => f.id === where.id) ?? null) },
+    dashboardStar: {
+      findMany: jest.fn(async () => stars.map((dashboardId) => ({ dashboardId }))),
+      upsert: jest.fn(), deleteMany: jest.fn(),
+      createMany: jest.fn(async ({ data }: any) => ({ count: data.length })),
     },
     role: { count: jest.fn(async ({ where }: any) => where.id.in.filter((r: string) => r.startsWith('r-')).length) },
     query: {
@@ -50,7 +58,7 @@ function setup() {
   const roles = { resolve: jest.fn(async (id: string) => (id === 'u2' ? viewer : null)) };
   const settings = { embeds: jest.fn(async () => ({ allowedDomains: ['example.com'] })) };
   const service = new DashboardsService(prisma, datasources as any, roles as any, settings as any);
-  return { service, prisma, datasources, tx, dash };
+  return { service, prisma, datasources, tx, dash, hidden, stars };
 }
 
 describe('DashboardsService visibility', () => {
@@ -160,5 +168,44 @@ describe('DashboardsService panel data', () => {
     expect(await s.service.filterOptions('d1', 'dept', viewer)).toEqual({ options: ['CSE', '2026-01-02'] });
     await expect(s.service.filterOptions('d1', 'nope', viewer)).rejects.toThrow(/Filter not found/);
     await expect(s.service.filterOptions('d2', 'dept', viewer)).rejects.toThrow(/Dashboard not found/);
+  });
+});
+
+describe('DashboardsService folders, tags and stars', () => {
+  it('a role on a folder above the dashboard lets that role see it', async () => {
+    const s = setup();
+    s.hidden.folderId = 'f2';
+    expect((await s.service.findAll(viewer)).map((d) => d.id)).toEqual(['d1', 'tpl', 'd2']);
+    s.hidden.folderId = null;
+    expect((await s.service.findAll(viewer)).map((d) => d.id)).toEqual(['d1', 'tpl']);
+  });
+  it('filters by folder, tag, text and stars', async () => {
+    const s = setup();
+    s.dash.tags = ['exams'];
+    s.hidden.folderId = 'f1';
+    s.stars.push('d2');
+    expect((await s.service.findAll(editor, undefined, { tag: '#Exams' })).map((d) => d.id)).toEqual(['d1']);
+    expect((await s.service.findAll(editor, undefined, { folder: 'f1' })).map((d) => d.id)).toEqual(['d2']);
+    expect((await s.service.findAll(editor, undefined, { folder: 'root' })).map((d) => d.id)).toEqual(['d1', 'tpl']);
+    const starred = await s.service.findAll(editor, undefined, { starred: true });
+    expect(starred.map((d) => [d.id, d.starred])).toEqual([['d2', true]]);
+    expect((await s.service.findAll(editor, undefined, { q: 'exa' })).map((d) => d.id)).toEqual(['d1']);
+  });
+  it('stars only dashboards the person may open, and imports skip hidden ones', async () => {
+    const s = setup();
+    await expect(s.service.setStar('d2', viewer, true)).rejects.toThrow(/not found/);
+    await s.service.setStar('d1', viewer, true);
+    expect(s.prisma.dashboardStar.upsert).toHaveBeenCalled();
+    s.prisma.dashboard.findMany.mockResolvedValueOnce([s.dash, s.hidden]);
+    expect(await s.service.importStars(['d1', 'd2', 'd1'], viewer)).toEqual({ imported: 1 });
+    await expect(s.service.importStars('d1', viewer)).rejects.toThrow(/list/);
+  });
+  it('organize checks the folder and cleans tags', async () => {
+    const s = setup();
+    s.prisma.dashboard.update = jest.fn(async () => s.dash);
+    await expect(s.service.organize('d1', { folderId: 'nope' }, editor)).rejects.toThrow(/folder does not exist/);
+    await s.service.organize('d1', { folderId: 'f2', tags: [' #Exams ', 'exams', 'Fees'] }, editor);
+    expect(s.prisma.dashboard.update.mock.calls[0][0].data).toEqual({ folder: { connect: { id: 'f2' } }, tags: ['exams', 'fees'] });
+    await expect(s.service.organize('d1', { tags: ['x'.repeat(31)] }, editor)).rejects.toThrow(/Tags/);
   });
 });

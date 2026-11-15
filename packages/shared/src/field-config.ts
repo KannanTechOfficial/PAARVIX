@@ -122,8 +122,10 @@ export interface TableOptions {
 export interface DashListOptions {
   show?: 'recent' | 'favourites' | 'search';
   search?: string;
-  /** Matches #tag in a dashboard's description. */
+  /** Matches a dashboard tag (or, for older dashboards, #tag in the description). */
   tag?: string;
+  /** Only dashboards directly in this folder. */
+  folderId?: string;
   limit?: number;
 }
 
@@ -385,6 +387,8 @@ export function cleanPanelOptions(v: Bag, title: string): PanelVizExtras {
     if (search) dl.search = search;
     const tag = txt(d['tag'], 40)?.replace(/^#/, '');
     if (tag) dl.tag = tag;
+    const folderId = txt(d['folderId'], 40);
+    if (folderId && /^[\w-]{1,40}$/.test(folderId)) dl.folderId = folderId;
     const limit = fin(d['limit']);
     if (limit !== undefined && Number.isInteger(limit) && limit >= 1 && limit <= 50) dl.limit = limit;
     out.dashlist = dl;

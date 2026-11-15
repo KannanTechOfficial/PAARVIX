@@ -54,6 +54,8 @@ model User {
   recoveryCodes RecoveryCode[]
   shareLinks   ShareLink[]
   alertRules   AlertRule[]
+  stars        DashboardStar[]
+  folders      Folder[]
 
   @@map("users")
 }
@@ -79,6 +81,7 @@ model Role {
   dashboards  DashboardRole[]
   rowRules    RowRule[]
   shareLinks  ShareLink[]
+  folders     FolderRole[]
 
   @@map("roles")
 }
@@ -105,16 +108,64 @@ model Dashboard {
   /// Raised on every save; a save made from an older version is refused, so edits are never silently lost.
   version     Int      @default(1)
   createdBy   String   @map("created_by")
+  /// The folder it sits in; null means the top level.
+  folderId    String?  @map("folder_id")
+  /// Free-text labels for finding dashboards, stored lower-case.
+  tags        String[] @default([])
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   creator     User     @relation(fields: [createdBy], references: [id])
+  folder      Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  stars       DashboardStar[]
   viewers     DashboardRole[]
   homeOfRoles Role[]   @relation("RoleHome")
   homeOfUsers User[]   @relation("UserHome")
   shareLinks  ShareLink[]
 
   @@map("dashboards")
+}
+
+/// A folder of dashboards. Folders nest by parentId. Roles on a folder may view every dashboard inside it, at any depth.
+model Folder {
+  id        String   @id @default(cuid())
+  name      String
+  parentId  String?  @map("parent_id")
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  parent     Folder?   @relation("FolderTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children   Folder[]  @relation("FolderTree")
+  creator    User      @relation(fields: [createdBy], references: [id])
+  dashboards Dashboard[]
+  viewers    FolderRole[]
+
+  @@index([parentId])
+  @@map("folders")
+}
+
+/// Roles that may view everything in a folder.
+model FolderRole {
+  folderId String @map("folder_id")
+  roleId   String @map("role_id")
+  folder   Folder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  role     Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([folderId, roleId])
+  @@map("folder_roles")
+}
+
+/// A dashboard one person starred. Kept on the server so stars follow the person to every device.
+model DashboardStar {
+  userId      String    @map("user_id")
+  dashboardId String    @map("dashboard_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dashboard   Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@id([userId, dashboardId])
+  @@map("dashboard_stars")
 }
 
 /// Roles that may view a built dashboard. Anyone with dashboards:write sees every dashboard.

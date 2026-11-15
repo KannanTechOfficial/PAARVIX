@@ -9,12 +9,14 @@ import { SettingsModule } from '../settings/settings.module';
 import { Module } from '@nestjs/common';
 import { DashboardsController } from './dashboards.controller';
 import { DashboardsService } from './dashboards.service';
+import { FoldersController } from './folders.controller';
+import { FoldersService } from './folders.service';
 import { DatasourcesModule } from '../datasources/datasources.module';
 
 @Module({
   imports: [DatasourcesModule, SettingsModule],
-  controllers: [DashboardsController],
-  providers: [DashboardsService],
+  controllers: [DashboardsController, FoldersController],
+  providers: [DashboardsService, FoldersService],
   exports: [DashboardsService],
 })
 export class DashboardsModule {}
