@@ -6,6 +6,7 @@
  */
 
 .page { max-width: 1600px; margin: 0 auto; }
+.page.kiosk { max-width: none; padding: clamp(8px, 1.4vh, 32px) clamp(12px, 2vw, 48px); }
 .pvx-note { margin-bottom: 16px; }
 .title-input { font-size: 20px; font-weight: 700; min-width: min(420px, 80vw); }
 .as { width: auto; min-width: 200px; }

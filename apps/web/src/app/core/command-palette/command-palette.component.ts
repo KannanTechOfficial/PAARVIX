@@ -12,6 +12,7 @@ import { AuthService } from '../services/auth.service';
 import { ThemeService } from '../services/theme.service';
 import { LanguageService } from '../services/language.service';
 import { DashboardsApiService, dashboardRoute } from '../services/dashboards-api.service';
+import { PlaylistsApiService } from '../services/playlists-api.service';
 import { QueriesApiService } from '../../features/queries/queries-api.service';
 import { IconComponent } from '../ui/icon.component';
 import { folderPath } from '../../features/dashboards/browse';
@@ -118,6 +119,7 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
   private readonly theme = inject(ThemeService);
   private readonly language = inject(LanguageService);
   private readonly dashboards = inject(DashboardsApiService);
+  private readonly playlists = inject(PlaylistsApiService);
   private readonly queries = inject(QueriesApiService);
   private readonly t = inject(TranslateService);
   private returnFocus: HTMLElement | null = null;
@@ -135,6 +137,7 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
     const list: Command[] = [];
     const actions = tr('palette.groupActions');
     if (this.auth.can('dashboards:write')) list.push({ id: 'new-dashboard', label: tr('palette.newDashboard'), group: actions, icon: 'plus', run: this.go('/dashboards', { new: '1' }) });
+    if (this.auth.can('dashboards:write')) list.push({ id: 'new-playlist', label: tr('palette.newPlaylist'), group: actions, icon: 'plus', run: this.go('/playlists', { new: '1' }) });
     if (this.auth.can('dashboards:write')) list.push({ id: 'import-dashboard', label: tr('palette.importDashboard'), group: actions, icon: 'up', run: this.go('/dashboards/import') });
     if (this.auth.can('datasources:query')) list.push({ id: 'new-query', label: tr('palette.newQuery'), group: actions, icon: 'plus', run: this.go('/queries', { new: '1' }) });
     list.push({
@@ -184,6 +187,13 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
         next: (list) => this.dynamic.update((d) => [...d, ...list.map((f) => ({
           id: `f-${f.id}`, label: folderPath(f.id, list), group: tr('palette.groupFolders'), icon: 'folder',
           run: this.go('/dashboards', { folder: f.id }),
+        }))]),
+        error: () => undefined,
+      });
+      this.playlists.list().subscribe({
+        next: (list) => this.dynamic.update((d) => [...d, ...list.map((p) => ({
+          id: `p-${p.id}`, label: this.t.instant('palette.playPlaylist', { name: p.name }), group: tr('palette.groupPlaylists'), icon: 'play',
+          run: this.go(`/play/${p.id}`),
         }))]),
         error: () => undefined,
       });

@@ -24,7 +24,8 @@
     "openMenu": "Open menu",
     "license": "Licence",
     "alerts": "Alerts",
-    "uptime": "Website checks"
+    "uptime": "Website checks",
+    "playlists": "Playlists"
   },
   "auth": {
     "login": "Login",
@@ -856,7 +857,10 @@
     "groupFolders": "Folders",
     "groupTags": "Tags",
     "starred": "Starred dashboards",
-    "tag": "Tag: {{tag}}"
+    "tag": "Tag: {{tag}}",
+    "playPlaylist": "Play: {{name}}",
+    "groupPlaylists": "Playlists",
+    "newPlaylist": "New playlist"
   },
   "filters": {
     "title": "Filters",
@@ -1339,5 +1343,56 @@
     "emptyFolder": "This folder has no dashboards yet.",
     "clear": "Clear search and tag",
     "count": "{{count}} dashboards shown"
+  },
+  "playlists": {
+    "subtitle": "Show dashboards one after another, full screen, on a TV or a phone.",
+    "new": "New playlist",
+    "editor": "Playlist editor",
+    "name": "Name",
+    "interval": "Time on each dashboard",
+    "items": "What to show, in order",
+    "noItems": "Nothing yet. Add a dashboard, a tag or a folder below.",
+    "kind": {
+      "dashboard": "Dashboard",
+      "tag": "Every dashboard with a tag",
+      "folder": "Every dashboard in a folder"
+    },
+    "itemTime": "Time on screen for {{name}}",
+    "useInterval": "Playlist time",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "removeItem": "Remove {{name}}",
+    "addItem": "Add to the playlist",
+    "addKind": "Type",
+    "addWhich": "Which",
+    "choose": "Choose…",
+    "add": "Add",
+    "empty": "No playlists yet. A playlist rotates dashboards on a wall screen.",
+    "summary": "{{n}} items · {{time}} each",
+    "play": "Play",
+    "playName": "Play {{name}}",
+    "copyLink": "Copy link",
+    "copyLinkName": "Copy the play link for {{name}}",
+    "linkCopied": "Play link copied. People who open it sign in and see only dashboards they may open.",
+    "edit": "Edit",
+    "editName": "Edit {{name}}",
+    "deleteName": "Delete {{name}}",
+    "confirmDelete": "Delete the playlist \"{{name}}\"? The dashboards are not deleted.",
+    "saved": "Playlist saved",
+    "missing": "(not available)",
+    "seconds": "{{n}} s",
+    "minutes": "{{n}} min",
+    "hours": "{{n}} h",
+    "position": "{{n}} of {{total}}",
+    "controls": "Playlist controls",
+    "prev": "Previous dashboard",
+    "next": "Next dashboard",
+    "pause": "Pause",
+    "resume": "Resume",
+    "paused": "Paused. Press Space to resume.",
+    "exit": "Exit (Esc)",
+    "progress": "Time until the next dashboard",
+    "nothingToPlay": "There is nothing in this playlist you can open.",
+    "kiosk": "Kiosk mode: hide the menu and bars (Esc to leave)"
   }
 }

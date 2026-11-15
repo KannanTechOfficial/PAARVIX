@@ -25,6 +25,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/dashboards/tv/tv.component').then((m) => m.TvComponent),
   },
   {
+    // A playlist, full screen with no menu. Signed in; every dashboard in it is checked by the server for this person.
+    path: 'play/:id',
+    canActivate: [authGuard, permissionGuard('dashboards:read')],
+    loadComponent: () => import('./features/playlists/play.component').then((m) => m.PlaylistPlayComponent),
+  },
+  {
     // A share link: read-only, no sign-in. The server checks the token on every request.
     path: 's/:token',
     loadComponent: () => import('./features/dashboards/share/share-view.component').then((m) => m.ShareViewComponent),
@@ -70,6 +76,11 @@ export const routes: Routes = [
           import('./features/dashboards/dashboards.component').then(
             (m) => m.DashboardsComponent,
           ),
+      },
+      {
+        path: 'playlists',
+        canActivate: [permissionGuard('dashboards:read')],
+        loadComponent: () => import('./features/playlists/playlists.component').then((m) => m.PlaylistsComponent),
       },
       {
         path: 'dashboards/student-portfolio',
