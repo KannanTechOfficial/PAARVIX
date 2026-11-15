@@ -13,7 +13,7 @@ import {
   type DashboardFilter, type FilterValues, MAX_FILTER_OPTIONS,
   type QuerySpec, emptyDashboardConfig, isEmbedAllowed, isSafeImageSrc, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
-import { applyFiltersToSpec, bindSqlFilters, cleanFilterConfig, cleanFilterValues } from './filters';
+import { applyFiltersToSpec, bindSqlFilters, cleanFilterConfig, cleanFilterValues, paramStyle } from './filters';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
@@ -352,7 +352,7 @@ export class DashboardsService {
     if (!q) throw new NotFoundException('The saved query behind this panel was deleted');
     const ctx = toSecurityContext(user);
     if (q.kind === 'sql') {
-      const bound = bindSqlFilters(q.sql ?? '', filters, values, q.datasource.type === 'mysql' ? 'mysql' : 'postgres');
+      const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.datasource.type));
       return this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
     }
     let spec = q.querySpec as unknown as QuerySpec;

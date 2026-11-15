@@ -9,7 +9,9 @@
     "paarvix": "dist/index.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "jest",
+    "test:cov": "jest --coverage"
   },
   "dependencies": {
     "argon2": "^0.45.1",

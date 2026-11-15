@@ -11,7 +11,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
 import { assertSpecShape } from '../datasources/query-compiler';
-import { bindSqlFilters } from '../dashboards/filters';
+import { bindSqlFilters, paramStyle } from '../dashboards/filters';
 import { type AuthUser, can, toSecurityContext } from '../access/auth-user';
 
 export type QueryKind = 'builder' | 'sql';
@@ -64,7 +64,7 @@ export class QueriesService {
       if (q.kind === 'sql') {
         // Dashboard filter placeholders ({{name}}) run here as "nothing chosen", always as bound parameters.
         const ds = await this.prisma.datasource.findUnique({ where: { id: q.datasourceId }, select: { type: true } });
-        const bound = bindSqlFilters(q.sql!, [], {}, ds?.type === 'mysql' ? 'mysql' : 'postgres', true);
+        const bound = bindSqlFilters(q.sql!, [], {}, paramStyle(ds?.type), true);
         result = await this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
       } else {
         result = await this.datasources.data(q.datasourceId, q.spec!, ctx);
@@ -176,6 +176,7 @@ export class QueriesService {
     await this.owned(id, user);
     const q = this.clean(input);
     await this.datasources.assertCanUse(q.datasourceId, user);
+    if (q.kind === 'sql' && !can(user, 'datasources:query')) throw new ForbiddenException('You cannot save SQL queries');
     return this.prisma.query.update({
       where: { id },
       data: {
