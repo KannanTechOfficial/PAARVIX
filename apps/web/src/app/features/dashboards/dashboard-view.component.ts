@@ -169,6 +169,8 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
 
   // ---------- filters ----------
   private readonly query = toSignal(this.route.queryParamMap);
+  /** ?kiosk=1: the dashboard alone, without its header and bars (the shell hides the menu). Esc leaves. */
+  readonly kiosk = computed(() => this.query()?.get('kiosk') === '1');
   readonly filters = computed<DashboardFilter[]>(() => upgradeDashboardConfig(this.dashboard()?.config).filters);
   /** What the address says. Absent filters fall back to their defaults in filterValues. */
   readonly givenFilters = computed<FilterValues>(() => {
@@ -296,6 +298,10 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
    */
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && this.kiosk()) {
+      this.router.navigate([], { queryParams: { kiosk: null }, queryParamsHandling: 'merge' });
+      return;
+    }
     if (!this.editing() || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     const el = e.target as HTMLElement | null;
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;

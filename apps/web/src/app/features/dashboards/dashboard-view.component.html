@@ -4,11 +4,14 @@
   Licensed under the GNU Affero General Public License v3.0. See LICENSE.
   Commercial licenses: support@kannantech.com
 -->
-<div class="page" [class.locked]="auth.user()?.locked">
+<div class="page" [class.locked]="auth.user()?.locked" [class.kiosk]="kiosk()">
   @if (error()) { <p class="pvx-note error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p class="pvx-note ok" role="status">{{ notice() }}</p> }
 
   @if (dashboard(); as d) {
+    @if (kiosk()) {
+      <h1 class="pvx-sr-only">{{ d.title }}</h1>
+    } @else {
     @if (asRole()) {
       <div class="preview-bar" role="status">
         <span>{{ 'dashboards.previewing' | translate: { role: previewRoleName() } }}</span>
@@ -74,12 +77,16 @@
           }
           <a class="pvx-btn icon-only tv" [routerLink]="['/tv', d.id]" [queryParams]="tvParams()" [attr.aria-label]="'dashboards.tv' | translate" [attr.title]="'dashboards.tv' | translate">
             <pvx-icon name="tv" [size]="18" /></a>
+          <a class="pvx-btn icon-only" [routerLink]="[]" [queryParams]="{ kiosk: 1 }" queryParamsHandling="merge"
+            [attr.aria-label]="'playlists.kiosk' | translate" [attr.title]="'playlists.kiosk' | translate">
+            <pvx-icon name="play" [size]="18" /></a>
           @if (d.canEdit && !asRole()) {
             <button type="button" class="pvx-btn primary" (click)="startEdit()">{{ 'dashboards.edit' | translate }}</button>
           }
         }
       </div>
     </header>
+    }
 
     @if (editing()) {
       @if (showFilterEditor()) {
@@ -312,10 +319,10 @@
       @if (showShare() && d.canEdit) {
         <pvx-share-panel [dashboardId]="d.id" [title]="d.title" [roles]="roles()" (closed)="showShare.set(false)" />
       }
-      @if (filters().length) {
+      @if (filters().length && !kiosk()) {
         <pvx-filter-bar [filters]="filters()" [values]="filterValues()" [loader]="loadOptions" (changed)="setFilters($event)" (reset)="resetFilters()" />
       }
-      @if (timeConfig()) {
+      @if (timeConfig() && !kiosk()) {
         <pvx-time-range-bar [value]="timeValue()" [refresh]="refreshValue()" (changed)="setTime($event)" (refreshChange)="setRefresh($event)" />
       }
       @if (panels().length === 0) {
