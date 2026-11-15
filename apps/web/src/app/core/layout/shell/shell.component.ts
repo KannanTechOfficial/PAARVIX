@@ -28,7 +28,10 @@ const ADMIN_PREFIXES = ['/admin', '/datasources'];
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, IconComponent, CommandPaletteComponent],
   template: `
-    @if (locked()) {
+    @if (kiosk()) {
+      <!-- Kiosk (?kiosk=1): the page alone, no menu, for a wall screen. Esc on the dashboard leaves it. -->
+      <main class="pvx-main kiosk"><router-outlet /></main>
+    } @else if (locked()) {
       <!-- Limited to one dashboard: no menu and nothing else to choose. -->
       <div class="pvx-locked">
         <header class="bar pvx-admin-area">
@@ -210,6 +213,8 @@ export class ShellComponent implements OnInit {
     { initialValue: this.router.url },
   );
   readonly locked = computed(() => !!this.auth.user()?.locked);
+  /** ?kiosk=1 on a dashboard hides the menu and bars; the server still checks every request as usual. */
+  readonly kiosk = computed(() => /^\/d\/[^?#]+\?(?:.*&)?kiosk=1(?:&|#|$)/.test(this.url()));
   private readonly narrow = signal(window.matchMedia('(max-width: 700px)').matches);
   /** A dashboard on a phone is shown as an app: no rail, a top bar and a drawer. */
   readonly appMode = computed(() => this.narrow() && this.url().startsWith('/d/'));
