@@ -65,6 +65,27 @@ test.describe('accessibility', () => {
     await expectAccessible(page);
   });
 
+  test('playlists page, editor and play mode have no serious or critical issues', async ({ page }) => {
+    await page.goto('/playlists');
+    await page.getByRole('button', { name: 'New playlist' }).first().click();
+    const editor = page.getByRole('form', { name: 'Playlist editor' });
+    await editor.getByLabel('Name').fill('A11y wall');
+    await editor.getByLabel('Which').selectOption({ index: 1 });
+    await editor.getByRole('button', { name: 'Add', exact: true }).click();
+    await expectAccessible(page);
+    await editor.getByRole('button', { name: 'Save' }).click();
+    const card = page.locator('li.card').filter({ hasText: 'A11y wall' });
+    await card.getByRole('link', { name: 'Play A11y wall' }).click();
+    await expect(page.getByText('1 of 1')).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    await page.keyboard.press('Space'); // paused, the controls stay on screen (they fade out when idle)
+    await expectAccessible(page);
+    await page.keyboard.press('Escape');
+    page.once('dialog', (d) => d.accept());
+    await card.getByRole('button', { name: 'Delete A11y wall' }).click();
+    await expect(card).toHaveCount(0);
+  });
+
   test.describe('signed out', () => {
     test.use({ signedIn: false });
     test('login page has no serious or critical issues', async ({ page }) => {
