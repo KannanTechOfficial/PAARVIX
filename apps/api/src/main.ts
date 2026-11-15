@@ -62,7 +62,8 @@ async function bootstrap() {
 
   // Rate limiting
   await app.register(import('@fastify/rate-limit'), {
-    max: 100,
+    // Requests per minute from one address. Raise it behind a proxy that hides addresses, or for browser tests.
+    max: Number(process.env.PAARVIX_RATE_LIMIT_MAX) || 100,
     timeWindow: '1 minute',
   });
 
