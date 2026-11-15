@@ -66,6 +66,8 @@ test.describe('accessibility', () => {
   });
 
   test('playlists page, editor and play mode have no serious or critical issues', async ({ page }) => {
+    // Panels fade in; axe would measure half-faded text. Reduced motion shows final colours at once.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/playlists');
     await page.getByRole('button', { name: 'New playlist' }).first().click();
     const editor = page.getByRole('form', { name: 'Playlist editor' });
