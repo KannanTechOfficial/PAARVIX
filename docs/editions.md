@@ -20,6 +20,7 @@ The list lives in `packages/shared/src/editions.ts`. The *Licence* page in Admin
 | Email alerts, AI with your own key or a local model | Premium template packs, AI insights and forecasts | High-availability cluster |
 | Plugin SDK, CLI, installable app | Column hiding, row rules from a table | Priority support with an SLA |
 | Server monitoring (Prometheus, PromQL), website checks, time range and auto-refresh | | |
+| Dashboards as code: JSON export and import, one dashboard or all | | |
 
 ## Licences
 
