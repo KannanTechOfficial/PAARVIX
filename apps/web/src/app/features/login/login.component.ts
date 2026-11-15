@@ -134,7 +134,7 @@ const GOOGLE_ERRORS = ['google_state', 'google_denied', 'google_exchange', 'goog
     }
     .google:hover { text-decoration: none; box-shadow: var(--pvx-shadow-md), inset 0 0 0 1px var(--pvx-border-strong); }
     .google:active { transform: scale(.985); }
-    .or { display: flex; align-items: center; gap: 12px; margin: 24px 0; color: var(--pvx-text-faint); font-size: 13px; }
+    .or { display: flex; align-items: center; gap: 12px; margin: 24px 0; color: var(--pvx-text-muted); font-size: 13px; }
     .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--pvx-border); }
     .form { display: flex; flex-direction: column; gap: 16px; }
     .form .pvx-input { min-height: 46px; font-size: 15px; }
