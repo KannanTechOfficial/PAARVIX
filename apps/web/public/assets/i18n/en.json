@@ -851,7 +851,8 @@
     "themeDark": "Switch to dark theme",
     "themeLight": "Switch to light theme",
     "langEn": "Language: English",
-    "langTa": "Language: Tamil"
+    "langTa": "Language: Tamil",
+    "importDashboard": "Import dashboards from JSON"
   },
   "filters": {
     "title": "Filters",
@@ -1269,5 +1270,38 @@
     "empty": "No websites yet. Add one above.",
     "confirmRemove": "Remove the check for {{name}} and its history?",
     "days": "{{n}} days left"
+  },
+  "dashboardIo": {
+    "importButton": "Import",
+    "exportAll": "Export all (JSON)",
+    "exportOne": "Export as JSON (dashboards as code)",
+    "importTitle": "Import dashboards",
+    "importSubtitle": "Bring in dashboards exported from Paarvix as a JSON file. Connection details are never in the file; you choose the data sources here.",
+    "step1": "1. Choose the file",
+    "chooseFile": "JSON file",
+    "orPaste": "Or paste the JSON",
+    "limit": "Up to {{kb}} KB.",
+    "check": "Check file",
+    "step2": "2. Review and map data sources",
+    "exists": "Already here: {{title}}",
+    "mapSources": "Data sources",
+    "sourceFor": "Use for \"{{name}}\" ({{type}})",
+    "chooseSource": "Choose a data source",
+    "noSource": "No {{type}} data source here yet. Add one first, then check the file again.",
+    "linkMissing": "No saved query found for: {{names}}. Panels using them will be skipped.",
+    "clash": "Some dashboards already exist here",
+    "clashCopy": "Keep both: import as new copies",
+    "clashOverwrite": "Replace the existing dashboards",
+    "import": "Import {{count}} dashboard(s)",
+    "done": "Import finished",
+    "queriesCreated": "{{count}} saved query(s) created.",
+    "another": "Import another file",
+    "tooLarge": "The file is too large (limit {{kb}} KB).",
+    "unreadable": "The file could not be read.",
+    "action": {
+      "created": "Created",
+      "overwritten": "Replaced",
+      "copied": "New copy"
+    }
   }
 }

@@ -14,6 +14,7 @@
     "monitoring.prometheus",
     "monitoring.uptime",
     "dashboards.timeRange",
-    "alerts.pending"
+    "alerts.pending",
+    "dashboards.io"
   ]
 }

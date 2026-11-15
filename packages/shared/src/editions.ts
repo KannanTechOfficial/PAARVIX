@@ -45,6 +45,7 @@ export const FEATURES = {
   'monitoring.uptime': { edition: 'community', label: 'Website checks: status, response time and certificate expiry', built: true },
   'dashboards.timeRange': { edition: 'community', label: 'Dashboard time range picker and auto-refresh', built: true },
   'alerts.pending': { edition: 'community', label: 'Alerts that fire only after a condition holds for N minutes', built: true },
+  'dashboards.io': { edition: 'community', label: 'Dashboards as code: export and import dashboards as JSON, one or all at once', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

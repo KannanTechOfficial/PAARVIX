@@ -7,7 +7,9 @@
 
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import type { DashboardConfig, FilterValues, QueryResult, ShareLinkInput, ShareLinkView } from '@paarvix/shared';
+import type {
+  DashboardConfig, DashboardDocument, FilterValues, ImportPreview, ImportRequest, ImportResult, QueryResult, ShareLinkInput, ShareLinkView,
+} from '@paarvix/shared';
 
 export interface DashboardItem {
   id: string;
@@ -66,5 +68,13 @@ export class DashboardsApiService {
   revokeShare(id: string, linkId: string) { return this.http.delete(`/api/dashboards/${encodeURIComponent(id)}/shares/${encodeURIComponent(linkId)}`); }
   setRoleHome(roleId: string, body: { homeDashboardId: string | null; lockToHome: boolean }) {
     return this.http.patch(`/api/roles/${encodeURIComponent(roleId)}/home`, body);
+  }
+  /** Dashboards as code: one or more dashboards (or all) as a portable JSON file. */
+  exportFile(body: { ids?: string[]; all?: boolean; includeQueries?: boolean }) {
+    return this.http.post<DashboardDocument & { warnings: string[] }>('/api/dashboards/io/export', body);
+  }
+  previewImport(text: string) { return this.http.post<ImportPreview>('/api/dashboards/io/preview', { text }); }
+  runImport(body: ImportRequest) {
+    return this.http.post<ImportResult & { failed: { uid: string; title: string; error: string }[] }>('/api/dashboards/io/import', body);
   }
 }

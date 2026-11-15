@@ -40,6 +40,7 @@ const PATHS: Record<string, string> = {
   table: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/>',
   chart: '<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>',
   back: '<path d="M15 5 8 12l7 7"/>',
+  code: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>',
 };
 
 export type IconName = keyof typeof PATHS;

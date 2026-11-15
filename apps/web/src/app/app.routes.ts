@@ -59,6 +59,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboards/dashboard-view.component').then((m) => m.DashboardViewComponent),
       },
       {
+        // Dashboards as code: import from a JSON file.
+        path: 'dashboards/import',
+        canActivate: [permissionGuard('dashboards:write')],
+        loadComponent: () => import('./features/dashboards/io/dashboard-import.component').then((m) => m.DashboardImportComponent),
+      },
+      {
         path: 'dashboards',
         loadComponent: () =>
           import('./features/dashboards/dashboards.component').then(
