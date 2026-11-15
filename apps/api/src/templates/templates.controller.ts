@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { Body, Controller, Delete, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { FastifyRequest } from 'fastify';
 import { JwtAuthGuard } from '../auth/auth.guard';
 import { PermissionsGuard, RequirePermissions } from '../access/permissions.guard';
@@ -16,6 +16,11 @@ import { TemplatesService } from './templates.service';
 @RequirePermissions('templates:apply')
 export class TemplatesController {
   constructor(private readonly templatesService: TemplatesService) {}
+
+  @Get('status')
+  status() {
+    return this.templatesService.status();
+  }
 
   @Post(':key/apply')
   apply(

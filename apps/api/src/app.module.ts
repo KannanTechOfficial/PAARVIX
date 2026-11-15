@@ -24,6 +24,7 @@ import { QueriesModule } from './queries/queries.module';
 import { ShareModule } from './share/share.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { AlertsModule } from './alerts/alerts.module';
+import { UptimeModule } from './uptime/uptime.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { AlertsModule } from './alerts/alerts.module';
     ShareModule,
     OnboardingModule,
     AlertsModule,
+    UptimeModule,
   ],
 })
 export class AppModule {

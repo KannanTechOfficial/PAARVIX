@@ -15,7 +15,7 @@ export interface LoadedDatasource {
 }
 
 export interface Connector {
-  type: 'postgres' | 'mysql' | 'excel' | 'gsheet' | 'csv' | 'sqlite' | 'rest' | 'json';
+  type: 'postgres' | 'mysql' | 'excel' | 'gsheet' | 'csv' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime';
   capabilities: { supportsRawSql: boolean; supportsWrite: false };
   /** Config keys that hold secrets. The service stores each as `encrypted<Key>` and never returns it. Values must be strings. */
   secretFields: string[];

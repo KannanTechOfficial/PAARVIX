@@ -338,8 +338,12 @@ model AlertRule {
   recipients      String[]
   /// While a rule keeps firing, it emails again only after this long.
   cooldownMinutes Int       @default(60) @map("cooldown_minutes")
+  /// The condition must hold this long before the alert fires. 0 fires on the first check.
+  forMinutes      Int       @default(0) @map("for_minutes")
+  /// When the condition started holding, while it waits out forMinutes.
+  pendingSince    DateTime? @map("pending_since")
   enabled         Boolean   @default(true)
-  /// ok, firing or error.
+  /// ok, pending, firing or error.
   state           String    @default("ok")
   lastValue       Float?    @map("last_value")
   lastRunAt       DateTime? @map("last_run_at")
@@ -374,4 +378,40 @@ model AlertEvent {
 
   @@index([ruleId, createdAt])
   @@map("alert_events")
+}
+
+/// A website the server checks on a timer: status, response time and certificate expiry. See the uptime module.
+model WebsiteCheck {
+  id              String    @id @default(cuid())
+  name            String
+  url             String
+  intervalSeconds Int       @default(60) @map("interval_seconds")
+  enabled         Boolean   @default(true)
+  nextRunAt       DateTime  @default(now()) @map("next_run_at")
+  createdBy       String    @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  results         WebsiteCheckResult[]
+
+  @@index([enabled, nextRunAt])
+  @@map("website_checks")
+}
+
+/// One check of one website. Kept for 30 days.
+model WebsiteCheckResult {
+  id           String       @id @default(cuid())
+  checkId      String       @map("check_id")
+  at           DateTime     @default(now())
+  up           Boolean
+  statusCode   Int?         @map("status_code")
+  latencyMs    Int?         @map("latency_ms")
+  tlsExpiresAt DateTime?    @map("tls_expires_at")
+  error        String?
+
+  check        WebsiteCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+  @@index([checkId, at])
+  @@index([at])
+  @@map("website_check_results")
 }

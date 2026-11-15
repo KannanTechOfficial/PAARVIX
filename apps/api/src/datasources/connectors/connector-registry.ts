@@ -12,15 +12,17 @@ import { MysqlConnector } from './mysql.connector';
 import { PostgresConnector } from './postgres.connector';
 import { restConnector } from './rest.connector';
 import { SqliteConnector } from './sqlite.connector';
+import { prometheusConnector } from './prometheus.connector';
+import { UptimeConnector } from './uptime.connector';
 import { TableStore } from '../import/table-store';
 
 @Injectable()
 export class ConnectorRegistry {
   private readonly connectors = new Map<string, Connector>();
 
-  constructor(postgres: PostgresConnector, mysql: MysqlConnector, sqlite: SqliteConnector, store: TableStore) {
+  constructor(postgres: PostgresConnector, mysql: MysqlConnector, sqlite: SqliteConnector, store: TableStore, uptime: UptimeConnector) {
     const imported = (['excel', 'gsheet', 'csv'] as const).map((t) => importedConnector(store, t));
-    for (const c of [postgres, mysql, sqlite, ...imported, restConnector('rest'), restConnector('json')]) {
+    for (const c of [postgres, mysql, sqlite, ...imported, restConnector('rest'), restConnector('json'), prometheusConnector, uptime]) {
       this.connectors.set(c.type, c);
     }
   }

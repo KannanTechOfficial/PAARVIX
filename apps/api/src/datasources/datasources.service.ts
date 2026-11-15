@@ -17,6 +17,7 @@ import { assertSpecShape } from './query-compiler';
 import { decryptSecret, encryptSecret } from './secret.util';
 import { SheetSyncService } from './sheet-sync.service';
 import { SqliteConnector } from './connectors/sqlite.connector';
+import { type PromRunOptions, assertPromExpr, promLookup, runPromql } from './connectors/prometheus.connector';
 
 /** Source types created by uploading a file. */
 export const UPLOAD_TYPES = ['excel', 'csv', 'sqlite'] as const;
@@ -298,5 +299,27 @@ export class DatasourcesService {
       throw new BadRequestException('SQL is not available for spreadsheet sources');
     }
     return connector.runSql(ds, sql, values, ctx);
+  }
+
+  /** PromQL on a Prometheus-compatible source. Like raw SQL it cannot be narrowed by row rules, so they refuse it. */
+  async promql(id: string, expr: string, options: unknown, run: PromRunOptions, ctx: SecurityContext) {
+    if (ctx.rowFilters.length || (await this.rowRulesFor(id, ctx)).length) {
+      throw new ForbiddenException('PromQL is not available with row filters');
+    }
+    const ds = await this.load(id);
+    if (ds.type !== 'prometheus') throw new BadRequestException('PromQL needs a Prometheus data source');
+    return runPromql(ds, assertPromExpr(expr), options, run);
+  }
+
+  async promLookup(id: string, kind: string, metric?: string, label?: string) {
+    const ds = await this.load(id);
+    if (ds.type !== 'prometheus') throw new BadRequestException('Lookups need a Prometheus data source');
+    return promLookup(ds, kind, metric, label);
+  }
+
+  async typeOf(id: string): Promise<string> {
+    const ds = await this.prisma.datasource.findUnique({ where: { id }, select: { type: true } });
+    if (!ds) throw new NotFoundException(`Datasource ${id} not found`);
+    return ds.type;
   }
 }
