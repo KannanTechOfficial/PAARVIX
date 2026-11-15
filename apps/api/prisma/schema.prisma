@@ -56,6 +56,7 @@ model User {
   alertRules   AlertRule[]
   stars        DashboardStar[]
   folders      Folder[]
+  playlists    Playlist[]
 
   @@map("users")
 }
@@ -154,6 +155,24 @@ model FolderRole {
 
   @@id([folderId, roleId])
   @@map("folder_roles")
+}
+
+/// Dashboards shown one after another, full screen. Items are kept in order as JSON:
+/// [{ kind: "dashboard" | "tag" | "folder", value, seconds? }]. They are resolved for the person playing,
+/// so a dashboard they may not open is skipped, and a deleted one simply drops out.
+model Playlist {
+  id              String   @id @default(cuid())
+  name            String
+  /// Seconds each dashboard stays on screen unless the item sets its own.
+  intervalSeconds Int      @default(60) @map("interval_seconds")
+  items           Json     @default("[]")
+  createdBy       String   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  creator         User     @relation(fields: [createdBy], references: [id])
+
+  @@map("playlists")
 }
 
 /// A dashboard one person starred. Kept on the server so stars follow the person to every device.
