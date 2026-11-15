@@ -16,6 +16,7 @@
     "dashboards.timeRange",
     "alerts.pending",
     "dashboards.io",
-    "dashboards.organize"
+    "dashboards.organize",
+    "dashboards.playlists"
   ]
 }
