@@ -1,0 +1,38 @@
+# Paarvix — See your data clearly.
+# Copyright (C) 2026 Kannan / KannanTech (kannantech.com)
+# Licensed under the GNU Affero General Public License v3.0. See LICENSE.
+#
+# Try server monitoring locally: Prometheus plus node_exporter for this machine.
+#   docker compose -f docker/monitoring/docker-compose.yml up -d
+# Then add a Prometheus data source in Paarvix with the address http://localhost:9090
+# and allow it: PAARVIX_PROMETHEUS_ALLOWED_HOSTS=localhost,127.0.0.1
+# See docs/guide/server-monitoring.md.
+
+services:
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: paarvix-example-node-exporter
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: paarvix-example-prometheus
+    restart: unless-stopped
+    depends_on:
+      - node-exporter
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+
+volumes:
+  prometheus_data:
