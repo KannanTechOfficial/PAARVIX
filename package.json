@@ -18,7 +18,8 @@
     "docker:down": "docker compose --env-file .env -f docker/docker-compose.yml down",
     "build:cli": "cd packages/cli && npm run build",
     "paarvix": "node packages/cli/dist/index.js",
-    "check:i18n": "node scripts/check-i18n.mjs"
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "e2e": "bash e2e/run.sh"
   },
   "keywords": [
     "dashboard",
@@ -52,6 +53,8 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.65.1",
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.1"
   }

@@ -65,7 +65,7 @@
   --pvx-bg-sidebar: #FBFBFC;
   --pvx-sidebar-border: #E9EBEF;
   --pvx-sidebar-text: #3B4354;
-  --pvx-sidebar-muted: #8A92A2;
+  --pvx-sidebar-muted: #646C7C; // 5.2:1 on the sidebar: small labels need 4.5:1 (WCAG AA)
   --pvx-sidebar-hover: #F0F2F5;
   --pvx-sidebar-active-bg: #FFFFFF;
   --pvx-sidebar-active-text: var(--pvx-brand-primary);
@@ -120,7 +120,7 @@
   --pvx-bg-sidebar: #090C13;
   --pvx-sidebar-border: #161B26;
   --pvx-sidebar-text: #B8C0CF;
-  --pvx-sidebar-muted: #6B7385;
+  --pvx-sidebar-muted: #858D9F; // 5.5:1 on the dark sidebar (WCAG AA)
   --pvx-sidebar-hover: #121722;
   --pvx-sidebar-active-bg: #161C29;
   --pvx-sidebar-active-text: #FFFFFF;

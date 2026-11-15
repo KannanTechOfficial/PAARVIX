@@ -74,3 +74,8 @@ issued-licenses*.jsonl
 # Backups and uploads made by the paarvix CLI
 backups/
 data/uploads/
+
+# Browser test output
+test-results/
+playwright-report/
+e2e/.auth/

@@ -36,10 +36,11 @@ export type OptionsLoader = (filterId: string, parents: FilterValues) => Observa
           <div class="item">
             <label class="name" [attr.for]="'flt-' + f.id">{{ f.label }}</label>
             @if (f.type === 'date') {
-              <select class="pvx-select" [id]="'flt-' + f.id" [value]="datePick(f)" (change)="pickDate(f, $any($event.target).value)">
-                <option value="">{{ 'filters.any' | translate }}</option>
-                @for (p of presets; track p) { <option [value]="p">{{ 'filters.presets.' + p | translate }}</option> }
-                <option value="custom">{{ 'filters.custom' | translate }}</option>
+              <select class="pvx-select" [id]="'flt-' + f.id" (change)="pickDate(f, $any($event.target).value)">
+                <!-- [selected] on each option, not [value] on the select: the options do not exist yet when the select's value is first set. -->
+                <option value="" [selected]="datePick(f) === ''">{{ 'filters.any' | translate }}</option>
+                @for (p of presets; track p) { <option [value]="p" [selected]="datePick(f) === p">{{ 'filters.presets.' + p | translate }}</option> }
+                <option value="custom" [selected]="datePick(f) === 'custom'">{{ 'filters.custom' | translate }}</option>
               </select>
               @if (datePick(f) === 'custom') {
                 <span class="range">
