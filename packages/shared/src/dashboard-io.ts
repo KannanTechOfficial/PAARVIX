@@ -7,7 +7,7 @@
 
 /**
  * Dashboards as code: the JSON file a dashboard (or every dashboard) is exported to and imported from.
- * See docs/guides/dashboard-import-export.md for the format.
+ * See docs/guide/dashboard-import-export.md for the format.
  *
  * - Data sources are named placeholders ({ ref, name, type }), never ids, connection details or secrets.
  *   On import each placeholder is mapped to a data source on the receiving server.
