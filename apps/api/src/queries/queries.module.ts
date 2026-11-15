@@ -14,5 +14,6 @@ import { QueriesService } from './queries.service';
   imports: [DatasourcesModule],
   controllers: [QueriesController],
   providers: [QueriesService],
+  exports: [QueriesService],
 })
 export class QueriesModule {}

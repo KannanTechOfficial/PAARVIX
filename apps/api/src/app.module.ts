@@ -14,6 +14,7 @@ import { LicenseModule } from './license/license.module';
 import { ExtensionsModule } from './extensions/extensions.module';
 import { UsersModule } from './users/users.module';
 import { DashboardsModule } from './dashboards/dashboards.module';
+import { DashboardsIoModule } from './dashboards-io/dashboards-io.module';
 import { DatasourcesModule } from './datasources/datasources.module';
 import { SettingsModule } from './settings/settings.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -41,6 +42,7 @@ import { UptimeModule } from './uptime/uptime.module';
     AuthModule,
     UsersModule,
     DashboardsModule,
+    DashboardsIoModule,
     DatasourcesModule,
     SettingsModule,
     CollegeModule,
