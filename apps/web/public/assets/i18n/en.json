@@ -834,7 +834,7 @@
   },
   "palette": {
     "title": "Command palette",
-    "placeholder": "Search dashboards, queries, pages and actions",
+    "placeholder": "Search dashboards, folders, tags, queries and pages",
     "results": "Results",
     "none": "Nothing matches",
     "move": "move",
@@ -851,7 +851,11 @@
     "themeDark": "Switch to dark theme",
     "themeLight": "Switch to light theme",
     "langEn": "Language: English",
-    "langTa": "Language: Tamil"
+    "langTa": "Language: Tamil",
+    "groupFolders": "Folders",
+    "groupTags": "Tags",
+    "starred": "Starred dashboards",
+    "tag": "Tag: {{tag}}"
   },
   "filters": {
     "title": "Filters",
@@ -1059,18 +1063,20 @@
       "title": "Dashboard list",
       "show": "Show",
       "show_recent": "Recently opened",
-      "show_favourites": "Favourites",
+      "show_favourites": "Starred",
       "show_search": "Search by name",
       "search": "Name contains",
-      "tag": "Only with tag (#tag in the description)",
+      "tag": "Only with tag",
       "limit": "How many",
-      "favourite": "Favourite: {{title}}",
+      "favourite": "Star: {{title}}",
       "unavailable": "Not available on a shared link.",
       "empty": {
         "recent": "Dashboards you open will appear here.",
         "favourites": "Star a dashboard to keep it here.",
         "search": "No dashboards match."
-      }
+      },
+      "folder": "Only in folder",
+      "anyFolder": "Any folder"
     },
     "field": {
       "title": "Field settings",
@@ -1269,5 +1275,35 @@
     "empty": "No websites yet. Add one above.",
     "confirmRemove": "Remove the check for {{name}} and its history?",
     "days": "{{n}} days left"
+  },
+  "browse": {
+    "all": "All dashboards",
+    "starred": "Starred",
+    "topLevel": "Top level",
+    "folders": "Folders",
+    "folder": "Folder",
+    "newFolder": "New folder",
+    "editFolder": "Edit folder",
+    "deleteFolder": "Delete folder",
+    "folderName": "Folder name",
+    "insideFolder": "Inside",
+    "folderWho": "Who can view everything in this folder",
+    "folderWhoHint": "People in these roles can open every dashboard in this folder and its sub-folders, as well as dashboards shared with them directly.",
+    "deleteFolderTitle": "Delete the folder {{name}}?",
+    "deleteEmpty": "This folder is empty.",
+    "moveContentsTo": "Move its dashboards and folders to",
+    "deleteKeeps": "Nothing inside is deleted; it moves to the place you choose.",
+    "tags": "Tags",
+    "tagsPlaceholder": "exams, fees",
+    "filterByTag": "Filter by tag",
+    "search": "Search dashboards",
+    "searchPlaceholder": "Search by name, description or tag",
+    "organize": "Folder and tags",
+    "star": "Star {{title}}",
+    "noMatch": "No dashboards match.",
+    "noStarred": "Star a dashboard to find it here quickly, on any device.",
+    "emptyFolder": "This folder has no dashboards yet.",
+    "clear": "Clear search and tag",
+    "count": "{{count}} dashboards shown"
   }
 }

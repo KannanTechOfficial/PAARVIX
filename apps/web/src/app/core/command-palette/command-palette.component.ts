@@ -14,6 +14,7 @@ import { LanguageService } from '../services/language.service';
 import { DashboardsApiService, dashboardRoute } from '../services/dashboards-api.service';
 import { QueriesApiService } from '../../features/queries/queries-api.service';
 import { IconComponent } from '../ui/icon.component';
+import { folderPath } from '../../features/dashboards/browse';
 import { ADMIN, WORKSPACE } from '../layout/nav';
 
 interface Command {
@@ -173,11 +174,21 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
     if (this.auth.can('dashboards:read')) {
       this.dashboards.list().subscribe({
         next: (list) => this.dynamic.update((d) => [...d, ...list.map((x) => ({
-          id: `d-${x.id}`, label: x.title, group: tr('palette.groupDashboards'), icon: 'dashboards',
+          id: `d-${x.id}`, label: x.title, hint: x.tags?.length ? x.tags.join(', ') : undefined, group: tr('palette.groupDashboards'), icon: 'dashboards',
           run: this.go(dashboardRoute(x)),
+        }))].concat(this.tagCommands(list.flatMap((x) => x.tags ?? [])))),
+        error: () => undefined,
+      });
+      this.dashboards.folders().subscribe({
+        next: (list) => this.dynamic.update((d) => [...d, ...list.map((f) => ({
+          id: `f-${f.id}`, label: folderPath(f.id, list), group: tr('palette.groupFolders'), icon: 'folder',
+          run: this.go('/dashboards', { folder: f.id }),
         }))]),
         error: () => undefined,
       });
+      this.dynamic.update((d) => [...d, {
+        id: 'starred', label: tr('palette.starred'), group: tr('palette.groupFolders'), icon: 'star', run: this.go('/dashboards', { starred: '1' }),
+      }]);
     }
     if (this.auth.can('datasources:query')) {
       this.queries.saved().subscribe({
@@ -187,6 +198,14 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
         error: () => undefined,
       });
     }
+  }
+
+  /** One "Tag: exams" entry per tag in use, opening the dashboard list filtered by it. */
+  private tagCommands(tags: string[]): Command[] {
+    const group = this.t.instant('palette.groupTags');
+    return [...new Set(tags)].sort().map((tag) => ({
+      id: `t-${tag}`, label: this.t.instant('palette.tag', { tag }), hint: `#${tag}`, group, icon: 'tag', run: this.go('/dashboards', { tag }),
+    }));
   }
 
   ngAfterViewInit() {

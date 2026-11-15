@@ -12,7 +12,6 @@ import type { DashListOptions } from '@paarvix/shared';
 import { DashboardsApiService, type DashboardItem, dashboardRoute } from '../../../core/services/dashboards-api.service';
 
 const RECENT_KEY = 'pvx.recentDashboards';
-const FAV_KEY = 'pvx.favouriteDashboards';
 
 function readIds(key: string): string[] {
   try {
@@ -37,8 +36,8 @@ export function rememberDashboardVisit(id: string) {
 }
 
 /**
- * Dashboard list panel: recently opened, favourites (starred here, kept in this browser), or a search by
- * title and #tag in the description. The server only returns dashboards this viewer may open.
+ * Dashboard list panel: recently opened, starred (stars are kept on the server for each person), or a search
+ * by title; optionally only one folder or one tag. The server only returns dashboards this viewer may open.
  */
 @Component({
   selector: 'pvx-dash-list-panel',
@@ -55,9 +54,9 @@ export function rememberDashboardVisit(id: string) {
         @for (d of items(); track d.id) {
           <li>
             <a [routerLink]="route(d)">{{ d.title }}</a>
-            <button type="button" class="star" [class.on]="isFav(d.id)" (click)="toggleFav(d.id)" [attr.aria-pressed]="isFav(d.id)"
+            <button type="button" class="star" [class.on]="d.starred" (click)="toggleFav(d)" [attr.aria-pressed]="d.starred"
               [attr.aria-label]="'panelx.dashlist.favourite' | translate: { title: d.title }">
-              <span aria-hidden="true">{{ isFav(d.id) ? '★' : '☆' }}</span>
+              <span aria-hidden="true">{{ d.starred ? '★' : '☆' }}</span>
             </button>
           </li>
         }
@@ -80,10 +79,10 @@ export class DashListPanelComponent implements OnInit {
   readonly disabled = input(false);
   private readonly api = inject(DashboardsApiService);
   private readonly all = signal<DashboardItem[]>([]);
-  private readonly favs = signal<string[]>(readIds(FAV_KEY));
 
   ngOnInit() {
-    if (!this.disabled()) this.api.list().subscribe({ next: (list) => this.all.set(list), error: () => this.all.set([]) });
+    if (this.disabled()) return;
+    this.api.migrateLocalStars(() => this.api.list().subscribe({ next: (list) => this.all.set(list), error: () => this.all.set([]) }));
   }
 
   readonly items = computed(() => {
@@ -91,11 +90,12 @@ export class DashListPanelComponent implements OnInit {
     let list = this.all();
     if (o.tag) {
       const tag = new RegExp(`(^|\\s)#${o.tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\b|$)`, 'i');
-      list = list.filter((d) => tag.test(d.description ?? ''));
+      const t = o.tag.toLowerCase();
+      list = list.filter((d) => (d.tags ?? []).includes(t) || tag.test(d.description ?? ''));
     }
+    if (o.folderId) list = list.filter((d) => d.folderId === o.folderId);
     if (o.show === 'favourites') {
-      const fav = this.favs();
-      list = list.filter((d) => fav.includes(d.id)).sort((a, b) => fav.indexOf(a.id) - fav.indexOf(b.id));
+      list = list.filter((d) => d.starred).sort((a, b) => a.title.localeCompare(b.title));
     } else if (o.show === 'search') {
       const q = (o.search ?? '').toLowerCase();
       list = list.filter((d) => !q || d.title.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title));
@@ -110,13 +110,11 @@ export class DashListPanelComponent implements OnInit {
     return dashboardRoute(d);
   }
 
-  isFav(id: string) {
-    return this.favs().includes(id);
-  }
-
-  toggleFav(id: string) {
-    const next = this.isFav(id) ? this.favs().filter((x) => x !== id) : [id, ...this.favs()];
-    this.favs.set(next);
-    writeIds(FAV_KEY, next);
+  /** Changes at once; goes back if the server refuses. */
+  toggleFav(d: DashboardItem) {
+    const on = !d.starred;
+    const set = (v: boolean) => this.all.update((list) => list.map((x) => (x.id === d.id ? { ...x, starred: v } : x)));
+    set(on);
+    this.api.star(d.id, on).subscribe({ error: () => set(!on) });
   }
 }

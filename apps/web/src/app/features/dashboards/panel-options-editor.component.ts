@@ -5,7 +5,9 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { DashboardsApiService, type FolderItem } from '../../core/services/dashboards-api.service';
+import { folderRows } from './browse';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -74,6 +76,11 @@ import {
         }
         <label class="pvx-field"><span>{{ 'panelx.dashlist.tag' | translate }}</span>
           <input class="pvx-input" [ngModel]="v.dashlist?.tag" (ngModelChange)="dl({ tag: $event || undefined })" maxlength="40" placeholder="#exams" /></label>
+        <label class="pvx-field"><span>{{ 'panelx.dashlist.folder' | translate }}</span>
+          <select class="pvx-select" [ngModel]="v.dashlist?.folderId ?? ''" (ngModelChange)="dl({ folderId: $event || undefined })">
+            <option value="">{{ 'panelx.dashlist.anyFolder' | translate }}</option>
+            @for (f of folderRows(); track f.id) { <option [value]="f.id">{{ f.indent }}{{ f.name }}</option> }
+          </select></label>
         <label class="pvx-field"><span>{{ 'panelx.dashlist.limit' | translate }}</span>
           <input class="pvx-input" type="number" min="1" max="50" [ngModel]="v.dashlist?.limit ?? 10" (ngModelChange)="dl({ limit: +$event || undefined })" /></label>
       </fieldset>
@@ -273,6 +280,16 @@ export class PanelOptionsEditorComponent {
   readonly viz = input.required<PanelViz>();
   readonly filters = input<DashboardFilter[]>([]);
   readonly patch = output<Partial<PanelViz>>();
+
+  private readonly dashboardsApi = inject(DashboardsApiService);
+  private readonly folders = signal<FolderItem[] | null>(null);
+  /** Folders for the dashboard list panel's folder choice, fetched the first time that panel is edited. */
+  readonly folderRows = computed(() => folderRows(this.folders() ?? []));
+  private readonly loadFolders = effect(() => {
+    if (this.viz().type !== 'dashlist' || this.folders() !== null) return;
+    this.folders.set([]);
+    this.dashboardsApi.folders().subscribe({ next: (f) => this.folders.set(f), error: () => undefined });
+  });
 
   readonly matches = OVERRIDE_MATCHES;
   readonly mappingKinds = MAPPING_KINDS;
