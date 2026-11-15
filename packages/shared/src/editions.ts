@@ -41,6 +41,10 @@ export const FEATURES = {
   'dashboards.share': { edition: 'community', label: 'Share links: public, password, expiring, embed on allowed sites', built: true },
   'panels.depth': { edition: 'community', label: 'Time series, bar gauge, state timeline, status history, dashboard list; field settings, overrides, value mappings, data links, table cell styles, legends, panel repeat', built: true },
   'onboarding.wizard': { edition: 'community', label: 'First-run wizard with a sample College dashboard', built: true },
+  'monitoring.prometheus': { edition: 'community', label: 'Prometheus-compatible sources, PromQL editor and server templates', built: true },
+  'monitoring.uptime': { edition: 'community', label: 'Website checks: status, response time and certificate expiry', built: true },
+  'dashboards.timeRange': { edition: 'community', label: 'Dashboard time range picker and auto-refresh', built: true },
+  'alerts.pending': { edition: 'community', label: 'Alerts that fire only after a condition holds for N minutes', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

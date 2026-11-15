@@ -10,6 +10,10 @@
     "dashboards.filters",
     "dashboards.share",
     "onboarding.wizard",
-    "panels.depth"
+    "panels.depth",
+    "monitoring.prometheus",
+    "monitoring.uptime",
+    "dashboards.timeRange",
+    "alerts.pending"
   ]
 }

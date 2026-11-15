@@ -19,6 +19,7 @@ The list lives in `packages/shared/src/editions.ts`. The *Licence* page in Admin
 | Your logo, colours and organisation name | Full white-label | Data lineage and catalogue |
 | Email alerts, AI with your own key or a local model | Premium template packs, AI insights and forecasts | High-availability cluster |
 | Plugin SDK, CLI, installable app | Column hiding, row rules from a table | Priority support with an SLA |
+| Server monitoring (Prometheus, PromQL), website checks, time range and auto-refresh | | |
 
 ## Licences
 

@@ -56,4 +56,6 @@ export interface QueryResult {
   fields: string[];
   rows: Record<string, unknown>[];
   truncated: boolean;
+  /** Set when the first column is time and every other column is one series (Prometheus range queries). */
+  timeSeries?: boolean;
 }
