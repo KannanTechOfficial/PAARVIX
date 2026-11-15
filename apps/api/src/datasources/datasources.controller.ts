@@ -197,6 +197,14 @@ export class DatasourcesController {
     return this.datasourcesService.schema(id, toSecurityContext(user));
   }
 
+  /** Metric names, label names or label values from a Prometheus source, for the editor's suggestions. */
+  @Post(':id/prometheus/lookup')
+  @RequirePermissions('datasources:query')
+  async promLookup(@Param('id') id: string, @Body() body: { kind?: string; metric?: string; label?: string }, @CurrentUser() user: AuthUser) {
+    await this.datasourcesService.assertCanUse(id, user);
+    return this.datasourcesService.promLookup(id, String(body?.kind ?? ''), body?.metric, body?.label);
+  }
+
   @Post(':id/data')
   @RequirePermissions('datasources:query')
   async data(@Param('id') id: string, @Body() spec: QuerySpec, @CurrentUser() user: AuthUser) {

@@ -43,9 +43,10 @@ for (const [net, bits] of [
 ] as const) blocked.addSubnet(net, bits, 'ipv6');
 
 /** Hosts or IP addresses an administrator allows even though they are private, from PAARVIX_REST_ALLOWED_HOSTS. */
-export function allowedHosts(): Set<string> {
+export function allowedHosts(extraVar?: string): Set<string> {
   return new Set(
-    (process.env.PAARVIX_REST_ALLOWED_HOSTS ?? '')
+    [process.env.PAARVIX_REST_ALLOWED_HOSTS ?? '', extraVar ? process.env[extraVar] ?? '' : '']
+      .join(',')
       .split(',')
       .map((h) => h.trim().toLowerCase())
       .filter(Boolean),
@@ -67,12 +68,12 @@ export function isPrivateAddress(address: string): boolean {
 class BlockedAddress extends Error {}
 
 /** A socket lookup that refuses private answers unless the host or the address is on the allow-list. */
-function guardedLookup(host: string): LookupFunction {
+function guardedLookup(host: string, extraVar?: string): LookupFunction {
   return (hostname, options, callback) => {
     dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
       if (err) return callback(err, '', 0);
       const list = addresses as LookupAddress[];
-      const allow = allowedHosts();
+      const allow = allowedHosts(extraVar);
       const bad = list.find((a) => isPrivateAddress(a.address) && !allow.has(host) && !allow.has(a.address));
       if (bad || !list.length) return callback(new BlockedAddress('blocked'), '', 0);
       if ((options as { all?: boolean }).all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
@@ -88,15 +89,21 @@ export interface SafeFetchOptions {
   maxBytes: number;
   timeoutMs: number;
   maxRedirects?: number;
+  /** A second environment variable of allowed private hosts, added to PAARVIX_REST_ALLOWED_HOSTS. */
+  allowHostsVar?: string;
+  /** Stop after the status line and headers; the body is not read (website checks). */
+  headersOnly?: boolean;
 }
 
 export interface SafeResponse {
   status: number;
   contentType: string;
   body: Buffer;
+  /** https only: when the server's certificate expires, as the certificate states it. */
+  certValidTo?: string;
 }
 
-function checkUrl(raw: string): URL {
+function checkUrl(raw: string, extraVar?: string): URL {
   let url: URL;
   try {
     url = new URL(raw);
@@ -107,15 +114,15 @@ function checkUrl(raw: string): URL {
   if (url.username || url.password) throw new BadRequestException('Put sign-in details in the authentication fields, not the address');
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   // Literal addresses skip DNS, so they are checked here.
-  if (isIP(host) && isPrivateAddress(host) && !allowedHosts().has(host)) throw blockedError();
+  if (isIP(host) && isPrivateAddress(host) && !allowedHosts(extraVar).has(host)) throw blockedError(extraVar);
   if (host === 'localhost' || host.endsWith('.localhost')) {
-    if (!allowedHosts().has(host)) throw blockedError();
+    if (!allowedHosts(extraVar).has(host)) throw blockedError(extraVar);
   }
   return url;
 }
 
-const blockedError = () =>
-  new BadRequestException('This address is on a private or local network, so Paarvix will not call it. An administrator can allow it with PAARVIX_REST_ALLOWED_HOSTS.');
+const blockedError = (extraVar?: string) =>
+  new BadRequestException(`This address is on a private or local network, so Paarvix will not call it. An administrator can allow it with ${extraVar ?? 'PAARVIX_REST_ALLOWED_HOSTS'}.`);
 
 function once(url: URL, opts: SafeFetchOptions): Promise<{ res: IncomingMessage; body: Buffer }> {
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
@@ -126,10 +133,18 @@ function once(url: URL, opts: SafeFetchOptions): Promise<{ res: IncomingMessage;
       {
         method: opts.method,
         headers: { 'user-agent': 'Paarvix', accept: 'application/json', ...opts.headers },
-        lookup: guardedLookup(host),
+        lookup: guardedLookup(host, opts.allowHostsVar),
         timeout: opts.timeoutMs,
       },
       (res) => {
+        const sock = res.socket as unknown as { getPeerCertificate?: () => { valid_to?: string } };
+        const cert = sock?.getPeerCertificate?.()?.valid_to;
+        if (cert) (res as IncomingMessage & { certValidTo?: string }).certValidTo = cert;
+        if (opts.headersOnly) {
+          resolve({ res, body: Buffer.alloc(0) });
+          res.destroy();
+          return;
+        }
         const chunks: Buffer[] = [];
         let size = 0;
         res.on('data', (c: Buffer) => {
@@ -149,7 +164,7 @@ function once(url: URL, opts: SafeFetchOptions): Promise<{ res: IncomingMessage;
     req.on('close', () => clearTimeout(deadline));
     req.on('timeout', () => req.destroy(new Error('deadline')));
     req.on('error', (e: NodeJS.ErrnoException) => {
-      if (e instanceof BlockedAddress) return reject(blockedError());
+      if (e instanceof BlockedAddress) return reject(blockedError(opts.allowHostsVar));
       if (e.message === 'deadline') return reject(new BadRequestException(`The address did not answer within ${opts.timeoutMs / 1000} seconds`));
       if (e.code === 'ENOTFOUND' || e.code === 'EAI_AGAIN') return reject(new BadRequestException('That host name could not be found'));
       if (e.code === 'ECONNREFUSED') return reject(new BadRequestException('Nothing is answering at that address'));
@@ -162,7 +177,7 @@ function once(url: URL, opts: SafeFetchOptions): Promise<{ res: IncomingMessage;
 }
 
 export async function safeFetch(raw: string, opts: SafeFetchOptions): Promise<SafeResponse> {
-  let url = checkUrl(raw);
+  let url = checkUrl(raw, opts.allowHostsVar);
   let method = opts.method;
   let body = opts.body;
   for (let hops = 0; ; hops++) {
@@ -170,7 +185,7 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions): Promise<Sa
     const status = res.statusCode ?? 0;
     if (status >= 300 && status < 400 && res.headers.location) {
       if (hops >= (opts.maxRedirects ?? 3)) throw new BadRequestException('Too many redirects');
-      const next = checkUrl(new URL(res.headers.location, url).toString());
+      const next = checkUrl(new URL(res.headers.location, url).toString(), opts.allowHostsVar);
       // Credentials are never sent to another host.
       if (next.host !== url.host) throw new BadRequestException('The address redirects to another site, which Paarvix does not follow. Use the final address.');
       url = next;
@@ -180,6 +195,7 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions): Promise<Sa
       }
       continue;
     }
-    return { status, contentType: String(res.headers['content-type'] ?? ''), body: data };
+    const certValidTo = (res as IncomingMessage & { certValidTo?: string }).certValidTo;
+    return { status, contentType: String(res.headers['content-type'] ?? ''), body: data, ...(certValidTo && { certValidTo }) };
   }
 }

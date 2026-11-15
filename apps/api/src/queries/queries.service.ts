@@ -6,21 +6,26 @@
  */
 
 import { BadRequestException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
-import type { QueryResult, QuerySpec } from '@paarvix/shared';
+import { type PromQueryOptions, type QueryResult, type QuerySpec, autoStepMs, resolveTimeRange } from '@paarvix/shared';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
 import { assertSpecShape } from '../datasources/query-compiler';
-import { bindSqlFilters, paramStyle } from '../dashboards/filters';
+import { bindPromFilters, bindSqlFilters, paramStyle } from '../dashboards/filters';
+import { assertPromExpr, promOptions } from '../datasources/connectors/prometheus.connector';
 import { type AuthUser, can, toSecurityContext } from '../access/auth-user';
 
-export type QueryKind = 'builder' | 'sql';
+export type QueryKind = 'builder' | 'sql' | 'promql';
 
 export interface RunInput {
   datasourceId: string;
   kind: QueryKind;
   spec?: QuerySpec;
   sql?: string;
+  /** PromQL: range or instant, legend and extra columns. */
+  prom?: PromQueryOptions;
+  /** PromQL and {{range.*}}: the time range to run over, e.g. "1h". Default the last hour. */
+  time?: string;
 }
 
 export interface SaveInput extends RunInput {
@@ -39,9 +44,10 @@ export class QueriesService {
     private readonly datasources: DatasourcesService,
   ) {}
 
-  private clean(input: RunInput): { datasourceId: string; kind: QueryKind; spec: QuerySpec | null; sql: string | null } {
+  private clean(input: RunInput): { datasourceId: string; kind: QueryKind; spec: QuerySpec | PromQueryOptions | null; sql: string | null } {
     const datasourceId = String(input?.datasourceId ?? '');
     if (!datasourceId) throw new BadRequestException('Choose a data source');
+    if (input.kind === 'promql') return { datasourceId, kind: 'promql', spec: promOptions(input.prom), sql: assertPromExpr(input.sql) };
     if (input.kind === 'sql') {
       const sql = String(input.sql ?? '');
       if (!sql.trim()) throw new BadRequestException('Write a SELECT query first');
@@ -61,13 +67,19 @@ export class QueriesService {
     const started = Date.now();
     try {
       let result;
-      if (q.kind === 'sql') {
+      if (q.kind === 'promql') {
+        const range = resolveTimeRange(input.time);
+        if (!range) throw new BadRequestException('The time range is not valid');
+        const stepMs = autoStepMs(range.to - range.from, 1000);
+        const expr = bindPromFilters(q.sql!, [], {}, stepMs, true);
+        result = await this.datasources.promql(q.datasourceId, expr, q.spec, { ...range, stepMs }, ctx);
+      } else if (q.kind === 'sql') {
         // Dashboard filter placeholders ({{name}}) run here as "nothing chosen", always as bound parameters.
         const ds = await this.prisma.datasource.findUnique({ where: { id: q.datasourceId }, select: { type: true } });
         const bound = bindSqlFilters(q.sql!, [], {}, paramStyle(ds?.type), true);
         result = await this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
       } else {
-        result = await this.datasources.data(q.datasourceId, q.spec!, ctx);
+        result = await this.datasources.data(q.datasourceId, q.spec as QuerySpec, ctx);
       }
       const durationMs = Date.now() - started;
       await this.remember(user.id, q, result.rows.length, durationMs, null);

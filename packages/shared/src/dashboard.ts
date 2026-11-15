@@ -116,6 +116,15 @@ export interface DashboardConfig {
   panels: DashboardPanel[];
   /** Filters shown above the panels. See filters.ts. */
   filters?: DashboardFilter[];
+  /** Present when the dashboard shows the time range picker. See time-range.ts. */
+  time?: DashboardTimeConfig;
+}
+
+export interface DashboardTimeConfig {
+  /** The range used when the address has none, e.g. "1h". */
+  default?: string;
+  /** Auto-refresh used when the address has none, e.g. "30s". */
+  refresh?: string;
 }
 
 export const DASHBOARD_COLUMNS = 12;
@@ -214,5 +223,5 @@ export function upgradeDashboardConfig(raw: DashboardConfig | null | undefined):
     if (role === 'story') storyTaken.add(section);
     return { ...p, section, role };
   });
-  return { schemaVersion: 2, sections, panels: upgraded, filters: raw?.filters ?? [] };
+  return { schemaVersion: 2, sections, panels: upgraded, filters: raw?.filters ?? [], ...(raw?.time && { time: raw.time }) };
 }

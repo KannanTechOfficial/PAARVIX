@@ -15,6 +15,10 @@ export interface MonacoApi {
   };
   languages: {
     registerCompletionItemProvider(lang: string, provider: unknown): { dispose(): void };
+    register(lang: { id: string }): void;
+    getLanguages(): { id: string }[];
+    setMonarchTokensProvider(lang: string, rules: unknown): void;
+    setLanguageConfiguration(lang: string, config: unknown): void;
     CompletionItemKind: Record<string, number>;
   };
   KeyMod: { CtrlCmd: number };

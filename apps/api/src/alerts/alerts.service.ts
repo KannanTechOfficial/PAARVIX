@@ -6,7 +6,8 @@
  */
 
 import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { QuerySpec } from '@paarvix/shared';
+import { type QuerySpec, autoStepMs, resolveTimeRange } from '@paarvix/shared';
+import { bindPromFilters } from '../dashboards/filters';
 import type { AlertRule } from '@prisma/client';
 import { type AuthUser, can, toSecurityContext } from '../access/auth-user';
 import { RolesService } from '../access/roles.service';
@@ -18,7 +19,8 @@ import { EMAIL, html, MailerService } from './mailer.service';
 const CONDITIONS = ['threshold', 'change', 'nodata'] as const;
 const OPERATORS = ['gt', 'lt', 'eq'] as const;
 const OP_TEXT: Record<string, string> = { gt: 'is above', lt: 'is below', eq: 'equals' };
-const MIN_INTERVAL = 5;
+const MIN_INTERVAL = 1;
+const MAX_FOR = 24 * 60;
 const MAX_INTERVAL = 7 * 24 * 60;
 const MAX_RECIPIENTS = 20;
 const KEEP_EVENTS = 200;
@@ -36,11 +38,12 @@ export interface RuleInput {
   cron?: string | null;
   recipients?: string[] | string;
   cooldownMinutes?: number;
+  forMinutes?: number;
   enabled?: boolean;
 }
 
 export interface Evaluation {
-  state: 'ok' | 'firing' | 'error';
+  state: 'ok' | 'pending' | 'firing' | 'error';
   value: number | null;
   message: string;
   emailed: string[];
@@ -123,9 +126,11 @@ export class AlertsService {
 
     const cooldownMinutes = Math.floor(Number(get('cooldownMinutes', base?.cooldownMinutes ?? 60)));
     if (!Number.isInteger(cooldownMinutes) || cooldownMinutes < 0 || cooldownMinutes > 30 * 24 * 60) throw new BadRequestException('Cooldown must be 0 to 43200 minutes');
+    const forMinutes = Math.floor(Number(get('forMinutes', base?.forMinutes ?? 0)));
+    if (!Number.isInteger(forMinutes) || forMinutes < 0 || forMinutes > MAX_FOR) throw new BadRequestException(`"For" must be 0 to ${MAX_FOR} minutes`);
     const enabled = get('enabled', base?.enabled ?? true) !== false;
 
-    return { name, condition, column, operator, threshold, changePercent, scheduleKind, intervalMinutes: scheduleKind === 'interval' ? intervalMinutes : 60, cron, recipients, cooldownMinutes, enabled };
+    return { name, condition, column, operator, threshold, changePercent, scheduleKind, intervalMinutes: scheduleKind === 'interval' ? intervalMinutes : 60, cron, recipients, cooldownMinutes, forMinutes, enabled };
   }
 
   private nextRun(rule: { scheduleKind: string; intervalMinutes: number; cron: string | null }, from = new Date()): Date {
@@ -152,7 +157,7 @@ export class AlertsService {
         queryId: input.queryId ?? rule.queryId,
         nextRunAt: this.nextRun(data),
         // A different question starts fresh: the old value and state belong to the old one.
-        ...(changed && { lastValue: null, state: 'ok', lastNotifiedAt: null, lastError: null }),
+        ...(changed && { lastValue: null, state: 'ok', lastNotifiedAt: null, lastError: null, pendingSince: null }),
       },
     });
   }
@@ -207,9 +212,17 @@ export class AlertsService {
     // The owner's own access and row rules, exactly as if they ran the query themselves.
     await this.datasources.assertCanUse(q.datasourceId, owner);
     const ctx = toSecurityContext(owner);
-    const result = q.kind === 'sql'
-      ? await this.datasources.query(q.datasourceId, q.sql ?? '', [], ctx)
-      : await this.datasources.data(q.datasourceId, q.querySpec as unknown as QuerySpec, ctx);
+    let result;
+    if (q.kind === 'promql') {
+      // Measured now, over the last hour for range queries; the first row's value is checked like any other query.
+      const range = resolveTimeRange('1h')!;
+      const stepMs = autoStepMs(range.to - range.from, 1000);
+      result = await this.datasources.promql(q.datasourceId, bindPromFilters(q.sql ?? '', [], {}, stepMs, true), { ...(q.querySpec as object), mode: 'instant' }, { ...range, stepMs }, ctx);
+    } else if (q.kind === 'sql') {
+      result = await this.datasources.query(q.datasourceId, q.sql ?? '', [], ctx);
+    } else {
+      result = await this.datasources.data(q.datasourceId, q.querySpec as unknown as QuerySpec, ctx);
+    }
     if (!rule.column) return { rows: result.rows.length, value: result.rows.length };
     if (result.rows.length && !result.fields.includes(rule.column)) throw new BadRequestException(`The query no longer returns the column "${rule.column}"`);
     return { rows: result.rows.length, value: finite(result.rows[0]?.[rule.column]) };
@@ -274,11 +287,16 @@ export class AlertsService {
       return { state: 'error', value: null, message, emailed: [] };
     }
 
-    const firing = this.firing(rule, rows, value);
-    const message = this.describe(rule, value, rule.lastValue);
+    const breaching = this.firing(rule, rows, value);
+    // "For N minutes": a breach first waits as pending, and fires only if it still holds once that time has passed.
+    let pendingSince: Date | null = breaching ? rule.pendingSince ?? now : null;
+    const waiting = breaching && rule.state !== 'firing' && rule.forMinutes > 0 && now.getTime() - pendingSince!.getTime() < rule.forMinutes * 60_000;
+    const firing = breaching && !waiting;
+    if (rule.state === 'firing' && breaching) pendingSince = rule.pendingSince ?? now;
+    const message = this.describe(rule, value, rule.lastValue) + (waiting ? ` Waiting ${rule.forMinutes} minutes before alerting.` : '');
     const wasFiring = rule.state === 'firing';
     const cooled = !rule.lastNotifiedAt || now.getTime() - rule.lastNotifiedAt.getTime() >= rule.cooldownMinutes * 60_000;
-    let state: Evaluation['state'] = firing ? 'firing' : 'ok';
+    let state: Evaluation['state'] = firing ? 'firing' : waiting ? 'pending' : 'ok';
     let emailed: string[] = [];
     let notifiedAt = rule.lastNotifiedAt;
     let lastError: string | null = null;
@@ -294,7 +312,7 @@ export class AlertsService {
         lastError = reason;
         await this.event(rule.id, 'error', value, `${message} Email failed: ${reason}`);
         // Not marked as firing, so the next run tries the email again.
-        if (!resolved) state = rule.state === 'firing' ? 'firing' : 'ok';
+        if (!resolved) state = rule.state === 'firing' ? 'firing' : waiting ? 'pending' : 'ok';
       }
     };
 
@@ -303,7 +321,7 @@ export class AlertsService {
 
     await this.prisma.alertRule.update({
       where: { id: rule.id },
-      data: { state, lastValue: value, lastRunAt: now, lastNotifiedAt: notifiedAt, lastError },
+      data: { state, lastValue: value, lastRunAt: now, lastNotifiedAt: notifiedAt, lastError, pendingSince },
     });
     return { state, value, message, emailed };
   }

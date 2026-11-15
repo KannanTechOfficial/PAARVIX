@@ -1,0 +1,17 @@
+# Paarvix — See your data clearly.
+# Copyright (C) 2026 Kannan / KannanTech (kannantech.com)
+# Licensed under the GNU Affero General Public License v3.0. See LICENSE.
+#
+# Scrapes node_exporter every 15 seconds. Add one target per server (port 9100).
+# Keep "node" in the job name: the Paarvix server templates look for it.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets:
+          - node-exporter:9100
+        # - 192.168.1.20:9100
+        # - 192.168.1.21:9100

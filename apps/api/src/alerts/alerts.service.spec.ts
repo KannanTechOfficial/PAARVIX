@@ -137,7 +137,7 @@ describe('alert rules input', () => {
     [{ operator: 'ne' }, /above, below/],
     [{ threshold: null }, /threshold/],
     [{ condition: 'change', changePercent: 0 }, /percentage/],
-    [{ intervalMinutes: 1 }, /Check every/],
+    [{ intervalMinutes: 0 }, /Check every/],
     [{ scheduleKind: 'cron', cron: '0 9 31 2 *' }, /never runs/],
     [{ scheduleKind: 'cron', cron: 'every day' }, /five parts/],
     [{ recipients: [] }, /at least one/],

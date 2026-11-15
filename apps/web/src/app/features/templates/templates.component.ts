@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -70,6 +70,52 @@ import { TranslatePipe } from '@ngx-translate/core';
                   {{ 'templates.connectFirst' | translate }}
                 </a>
               }
+            }
+          </div>
+        </div>
+
+        <!-- Monitoring: servers through Prometheus, websites through the built-in checks -->
+        <div class="pvx-template-card">
+          <div class="pvx-card-badge">{{ 'templates.monitoring.badge' | translate }}</div>
+          <h3>{{ 'templates.monitoring.servers' | translate }}</h3>
+          <p>{{ 'templates.monitoring.serversText' | translate }}</p>
+          <div class="pvx-template-features">
+            <span>✓ {{ 'templates.monitoring.serverOverview' | translate }}</span>
+            <span>✓ {{ 'templates.monitoring.serverFleet' | translate }}</span>
+            <span>✓ {{ 'templates.monitoring.serverAlerts' | translate }}</span>
+          </div>
+          <div class="pvx-template-actions">
+            @if (monitoring()['servers']; as m) {
+              <a [routerLink]="['/d', m.dashboards['server-fleet']]" class="pvx-btn-primary">{{ 'templates.monitoring.openFleet' | translate }}</a>
+              <a [routerLink]="['/d', m.dashboards['server-overview']]" class="pvx-btn-secondary">{{ 'templates.monitoring.openOverview' | translate }}</a>
+              <button class="pvx-btn-secondary" (click)="remove('servers')">{{ 'templates.remove' | translate }}</button>
+            } @else if (promSources().length) {
+              <select [value]="promSource()" (change)="promSource.set($any($event.target).value)" [attr.aria-label]="'templates.monitoring.source' | translate">
+                @for (ds of promSources(); track ds.id) { <option [value]="ds.id">{{ ds.name }}</option> }
+              </select>
+              <button class="pvx-btn-primary" (click)="applyTo('servers', promSource())">{{ 'templates.apply' | translate }}</button>
+            } @else {
+              <a routerLink="/datasources" class="pvx-btn-primary">{{ 'templates.monitoring.connectProm' | translate }}</a>
+            }
+          </div>
+        </div>
+
+        <div class="pvx-template-card">
+          <div class="pvx-card-badge">{{ 'templates.monitoring.badge' | translate }}</div>
+          <h3>{{ 'templates.monitoring.uptime' | translate }}</h3>
+          <p>{{ 'templates.monitoring.uptimeText' | translate }}</p>
+          <div class="pvx-template-features">
+            <span>✓ {{ 'templates.monitoring.uptimeStatus' | translate }}</span>
+            <span>✓ {{ 'templates.monitoring.uptimeTls' | translate }}</span>
+            <span>✓ {{ 'templates.monitoring.uptimeAlerts' | translate }}</span>
+          </div>
+          <div class="pvx-template-actions">
+            @if (monitoring()['uptime']; as m) {
+              <a [routerLink]="['/d', m.dashboards['website-uptime']]" class="pvx-btn-primary">{{ 'templates.monitoring.openUptime' | translate }}</a>
+              <a routerLink="/uptime" class="pvx-btn-secondary">{{ 'nav.uptime' | translate }}</a>
+              <button class="pvx-btn-secondary" (click)="remove('uptime')">{{ 'templates.remove' | translate }}</button>
+            } @else {
+              <button class="pvx-btn-primary" (click)="applyTo('uptime', '')">{{ 'templates.apply' | translate }}</button>
             }
           </div>
         </div>
@@ -205,15 +251,19 @@ export class TemplatesComponent implements OnInit {
   /** Slugs of dashboards that exist, which tells us what is applied. */
   applied = signal<Set<string>>(new Set());
   error = signal('');
-  sources = signal<{ id: string; name: string }[]>([]);
+  sources = signal<{ id: string; name: string; type?: string }[]>([]);
   selectedSource = signal('');
+  monitoring = signal<Record<string, { dashboards: Record<string, string> } | null>>({});
+  promSources = computed(() => this.sources().filter((s) => s.type === 'prometheus'));
+  promSource = signal('');
 
   ngOnInit() {
     this.refresh();
-    this.http.get<{ id: string; name: string }[]>('/api/datasources').subscribe({
+    this.http.get<{ id: string; name: string; type: string }[]>('/api/datasources').subscribe({
       next: (list) => {
         this.sources.set(list);
         this.selectedSource.set(list[0]?.id ?? '');
+        this.promSource.set(list.find((s) => s.type === 'prometheus')?.id ?? '');
       },
     });
   }
@@ -222,6 +272,10 @@ export class TemplatesComponent implements OnInit {
     this.http
       .post(`/api/templates/${key}/apply`, { datasourceId: this.selectedSource() })
       .subscribe(this.handlers());
+  }
+
+  applyTo(key: string, datasourceId: string) {
+    this.http.post(`/api/templates/${key}/apply`, { datasourceId }).subscribe(this.handlers());
   }
 
   remove(key: string) {
@@ -239,6 +293,10 @@ export class TemplatesComponent implements OnInit {
     this.error.set('');
     this.http.get<{ slug: string }[]>('/api/dashboards').subscribe({
       next: (list) => this.applied.set(new Set(list.map((d) => d.slug))),
+    });
+    this.http.get<Record<string, { dashboards: Record<string, string> } | null>>('/api/templates/status').subscribe({
+      next: (m) => this.monitoring.set(m),
+      error: () => undefined,
     });
   }
 }

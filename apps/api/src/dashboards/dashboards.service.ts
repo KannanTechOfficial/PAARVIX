@@ -13,7 +13,8 @@ import {
   type DashboardFilter, type FilterValues, MAX_FILTER_OPTIONS,
   type QuerySpec, emptyDashboardConfig, isEmbedAllowed, isSafeImageSrc, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
-import { applyFiltersToSpec, bindSqlFilters, cleanFilterConfig, cleanFilterValues, paramStyle } from './filters';
+import { applyFiltersToSpec, bindPromFilters, bindSqlFilters, cleanFilterConfig, cleanFilterValues, paramStyle } from './filters';
+import { DEFAULT_TIME_RANGE, REFRESH_CHOICES, TIME_KEY, autoStepMs, resolveTimeRange } from '@paarvix/shared';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
@@ -84,6 +85,16 @@ function cleanViz(v: PanelViz, title: string, embedDomains: string[]): PanelViz 
     if (!isEmbedAllowed(v.url, embedDomains)) throw new BadRequestException(`Embedded page "${title}" must be an https address on a site your admin allows`);
     out.url = v.url;
   }
+  return out;
+}
+
+/** The time picker's settings: kept only when they are values the viewer understands. */
+function cleanTime(t: unknown): DashboardConfig['time'] {
+  if (!t || typeof t !== 'object') return undefined;
+  const r = t as Record<string, unknown>;
+  const out: NonNullable<DashboardConfig['time']> = {};
+  if (typeof r['default'] === 'string' && resolveTimeRange(r['default'])) out.default = r['default'];
+  if (typeof r['refresh'] === 'string' && (REFRESH_CHOICES as readonly string[]).includes(r['refresh'])) out.refresh = r['refresh'];
   return out;
 }
 
@@ -233,7 +244,8 @@ export class DashboardsService {
       await this.datasources.assertCanUse(q.datasourceId, user);
     }
     // Stored at the current version: missing roles and sections are filled in the same way the viewer does.
-    return upgradeDashboardConfig({ schemaVersion: 2, sections, panels, filters });
+    const time = cleanTime(c.time);
+    return upgradeDashboardConfig({ schemaVersion: 2, sections, panels, filters, ...(time && { time }) });
   }
 
   async create(input: DashboardInput, user: AuthUser) {
@@ -322,7 +334,8 @@ export class DashboardsService {
     if (!panel?.queryId) throw new NotFoundException('Panel not found');
     const values = cleanFilterValues(rawFilters, cfg.filters);
     const started = Date.now();
-    const result = await this.runSaved(panel.queryId, user, cfg.filters, values);
+    const time = { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: Math.round((panel.w / DASHBOARD_COLUMNS) * 1200) };
+    const result = await this.runSaved(panel.queryId, user, cfg.filters, values, time);
     return { ...result, durationMs: Date.now() - started, ranAt: new Date().toISOString() };
   }
 
@@ -334,7 +347,7 @@ export class DashboardsService {
     // Only the parents' values narrow the choices; the filter's own value and unrelated ones do not.
     const parents = cfg.filters.filter((f) => filter.dependsOn?.includes(f.id));
     const values = cleanFilterValues(rawFilters, parents);
-    const result = await this.runSaved(filter.optionsQueryId, user, parents, values);
+    const result = await this.runSaved(filter.optionsQueryId, user, parents, values, { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: 1000 });
     const first = result.fields[0];
     const seen = new Set<string>();
     for (const row of result.rows) {
@@ -347,12 +360,27 @@ export class DashboardsService {
   }
 
   /** Every value reaches the database as a bound parameter, and row rules are added by the data source service. */
-  private async runSaved(queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues) {
+  /** The dashboard time range sent with a panel request (as filter key $time), else the dashboard's default, else the last hour. */
+  private timeOf(rawFilters: unknown, fallback?: string): { from: number; to: number } {
+    const raw = rawFilters && typeof rawFilters === 'object' ? (rawFilters as Record<string, unknown>)[TIME_KEY] : undefined;
+    const given = Array.isArray(raw) && typeof raw[0] === 'string' ? raw[0] : undefined;
+    if (given !== undefined && !resolveTimeRange(given)) throw new BadRequestException('The time range is not valid');
+    return resolveTimeRange(given) ?? resolveTimeRange(fallback) ?? resolveTimeRange(DEFAULT_TIME_RANGE)!;
+  }
+
+  private async runSaved(
+    queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues, time: { from: number; to: number; widthPx: number },
+  ) {
     const q = await this.prisma.query.findUnique({ where: { id: queryId }, include: { datasource: { select: { type: true } } } });
     if (!q) throw new NotFoundException('The saved query behind this panel was deleted');
     const ctx = toSecurityContext(user);
+    if (q.kind === 'promql') {
+      const stepMs = autoStepMs(time.to - time.from, time.widthPx);
+      const expr = bindPromFilters(q.sql ?? '', filters, values, stepMs);
+      return this.datasources.promql(q.datasourceId, expr, q.querySpec, { from: time.from, to: time.to, stepMs }, ctx);
+    }
     if (q.kind === 'sql') {
-      const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.datasource.type));
+      const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.datasource.type), false, time);
       return this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
     }
     let spec = q.querySpec as unknown as QuerySpec;

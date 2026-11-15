@@ -8,7 +8,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   type DashboardFilter, FILTER_ID, type Filter, type FilterValues, MAX_FILTER_OPTIONS, MAX_FILTER_VALUE_CHARS, MAX_FILTER_VALUES,
-  MAX_FILTERS, type QuerySpec, effectiveFilterValues, resolveDateRange,
+  MAX_FILTERS, type QuerySpec, effectiveFilterValues, promRegexValue, rateWindow, resolveDateRange, resolveTimeRange,
 } from '@paarvix/shared';
 
 const text = (v: unknown, max: number) => (v === undefined || v === null ? '' : String(v).slice(0, max));
@@ -109,7 +109,7 @@ export function applyFiltersToSpec(spec: QuerySpec, filters: DashboardFilter[], 
   return extra.length ? { ...spec, filters: [...(spec.filters ?? []), ...extra] } : spec;
 }
 
-const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]{0,40})\s*\}\}/g;
+const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]{0,40}(?:\.[a-z]{1,20})?)\s*\}\}/g;
 
 /** How a data source writes bound parameters: $1, $2 for PostgreSQL; ? for MySQL and SQLite. */
 export type ParamStyle = 'postgres' | 'mysql' | 'sqlite';
@@ -125,9 +125,11 @@ export function paramStyle(type: string | undefined): ParamStyle {
  *   {{id}}      the chosen values, one parameter each (for IN (...)); a single NULL when none
  *   {{id_set}}  true when something is chosen
  *   {{id_from}} {{id_to}}  date filters: first day, and the day after the last (compare with <)
+ *   {{range.from}} {{range.to}}  the dashboard time range, as timestamps (last hour when there is none)
  */
 export function bindSqlFilters(
   sql: string, filters: DashboardFilter[], values: FilterValues, dialect: ParamStyle, lenient = false,
+  range?: { from: number; to: number },
 ): { sql: string; values: unknown[] } {
   const bound: unknown[] = [];
   const bind = (v: unknown) => {
@@ -144,6 +146,11 @@ export function bindSqlFilters(
     return null;
   };
   const out = sql.replace(PLACEHOLDER, (_m, name: string) => {
+    if (name === 'range.from' || name === 'range.to') {
+      const r = range ?? resolveTimeRange(undefined)!;
+      return bind(new Date(name === 'range.from' ? r.from : r.to));
+    }
+    if (name.includes('.')) throw new BadRequestException(`{{${name}}} is not a built-in. Use {{range.from}} or {{range.to}}.`);
     const hit = byName(name);
     // Lenient: outside a dashboard (the SQL editor) every placeholder counts as "nothing chosen".
     if (!hit && lenient) return bind(name.endsWith('_set') ? false : null);
@@ -159,4 +166,18 @@ export function bindSqlFilters(
     return v.length ? v.map((x) => bind(x)).join(', ') : bind(null);
   });
   return { sql: out, values: bound };
+}
+
+/**
+ * PromQL: {{id}} becomes the filter's chosen values as an escaped regular expression (".+" when none),
+ * for label=~"{{id}}". {{range.window}} becomes a rate window suited to the step. Unknown names are refused.
+ */
+export function bindPromFilters(expr: string, filters: DashboardFilter[], values: FilterValues, stepMs: number, lenient = false): string {
+  return expr.replace(PLACEHOLDER, (_m, name: string) => {
+    if (name === 'range.window') return rateWindow(stepMs);
+    const f = filters.find((x) => x.id === name);
+    if (!f && lenient) return '.+';
+    if (!f) throw new BadRequestException(`{{${name}}} is not a filter on this dashboard`);
+    return promRegexValue(values[f.id] ?? []);
+  });
 }

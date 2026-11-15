@@ -11,9 +11,9 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ACCEPT, fileProblem, sendForm, serverMessage, type UploadKind } from './upload.util';
 
-type Kind = 'excel' | 'csv' | 'gsheet' | 'mysql' | 'postgres' | 'sqlite' | 'rest' | 'json';
+type Kind = 'excel' | 'csv' | 'gsheet' | 'mysql' | 'postgres' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime';
 
-const KINDS: Kind[] = ['excel', 'csv', 'gsheet', 'mysql', 'postgres', 'sqlite', 'rest', 'json'];
+const KINDS: Kind[] = ['excel', 'csv', 'gsheet', 'mysql', 'postgres', 'sqlite', 'rest', 'json', 'prometheus', 'uptime'];
 const REQUIRED: Record<Kind, string[]> = {
   excel: ['name'],
   csv: ['name'],
@@ -23,6 +23,8 @@ const REQUIRED: Record<Kind, string[]> = {
   sqlite: ['name'],
   rest: ['name', 'url'],
   json: ['name', 'data'],
+  prometheus: ['name', 'url'],
+  uptime: ['name'],
 };
 // The server refuses anything under 15 minutes; 0 means "do not refresh by itself".
 const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
@@ -169,6 +171,28 @@ function parseHeaders(text: string): Record<string, string> | null {
             }
           }
         }
+        @case ('prometheus') {
+          <p class="hint">{{ 'datasources.promHint' | translate }}</p>
+          <label>{{ 'datasources.promUrl' | translate }}
+            <input formControlName="url" type="url" autocomplete="off" spellcheck="false" placeholder="http://prometheus:9090" [attr.aria-required]="true" /></label>
+          <p class="hint">{{ 'datasources.promLanHint' | translate }}</p>
+          <label>{{ 'datasources.auth' | translate }}
+            <select formControlName="authType">
+              @for (a of promAuthTypes; track a) { <option [value]="a">{{ 'datasources.authType.' + a | translate }}</option> }
+            </select></label>
+          @if (authType() === 'basic') {
+            <label>{{ 'datasources.authUser' | translate }}
+              <input formControlName="authUser" autocomplete="off" /></label>
+          }
+          @if (authType() === 'basic' || authType() === 'bearer') {
+            <label>{{ 'datasources.authSecret' | translate }}
+              <input formControlName="authSecret" type="password" autocomplete="new-password" /></label>
+            <p class="hint">{{ 'datasources.authSecretHint' | translate }}</p>
+          }
+        }
+        @case ('uptime') {
+          <p class="hint">{{ 'datasources.uptimeHint' | translate }}</p>
+        }
         @case ('json') {
           <label>{{ 'datasources.jsonData' | translate }}
             <textarea formControlName="data" rows="8" autocomplete="off" spellcheck="false" [attr.aria-required]="true" placeholder='[{ "department": "CSE", "students": 120 }]'></textarea></label>
@@ -262,6 +286,7 @@ export class SourceFormComponent implements OnInit {
   readonly accept = ACCEPT;
   readonly authTypes = ['none', 'bearer', 'basic', 'apikey'] as const;
   readonly pageTypes = ['none', 'page', 'offset', 'cursor'] as const;
+  readonly promAuthTypes = ['none', 'basic', 'bearer'] as const;
 
   readonly kind = signal<Kind>('excel');
   readonly busy = signal(false);
@@ -356,6 +381,14 @@ export class SourceFormComponent implements OnInit {
         return { path: v.path.trim() };
       case 'json':
         return { data: v.data, rowsPath: v.rowsPath.trim() };
+      case 'prometheus':
+        return {
+          url: v.url.trim(),
+          auth: { type: v.authType === 'apikey' ? 'none' : v.authType, username: v.authUser },
+          ...((v.authType === 'basic' || v.authType === 'bearer') && { authSecret: v.authSecret }),
+        };
+      case 'uptime':
+        return {};
       case 'rest': {
         const headers = parseHeaders(v.headers);
         if (!headers) return null;

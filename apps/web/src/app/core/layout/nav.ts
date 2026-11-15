@@ -12,6 +12,7 @@ export const WORKSPACE: NavItem[] = [
   { path: '/dashboards', label: 'nav.dashboards', icon: 'dashboards', permission: 'dashboards:read' },
   { path: '/queries', label: 'nav.queries', icon: 'queries', permission: 'datasources:query' },
   { path: '/alerts', label: 'nav.alerts', icon: 'chart', permission: 'alerts:write' },
+  { path: '/uptime', label: 'nav.uptime', icon: 'refresh', permission: 'datasources:read' },
   { path: '/templates', label: 'nav.templates', icon: 'templates', permission: 'templates:apply' },
 ];
 
