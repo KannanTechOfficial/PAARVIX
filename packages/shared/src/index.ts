@@ -74,3 +74,4 @@ export * from './share';
 export * from './time-range';
 export * from './prometheus';
 export * from './field-config';
+export * from './dashboard-io';
