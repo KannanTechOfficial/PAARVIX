@@ -30,6 +30,8 @@ import { PlaylistsModule } from './playlists/playlists.module';
 import { SnapshotsModule } from './snapshots/snapshots.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { QueryCacheModule } from './cache/query-cache.module';
+import { ApiTokensCoreModule } from './api-tokens/api-tokens.module';
+import { PublicApiModule } from './api-tokens/public-api.module';
 
 @Module({
   imports: [
@@ -43,6 +45,7 @@ import { QueryCacheModule } from './cache/query-cache.module';
     LicenseModule,
     ExtensionsModule,
     AccessModule,
+    ApiTokensCoreModule,
     SessionsModule,
     HealthModule,
     AuthModule,
@@ -60,6 +63,7 @@ import { QueryCacheModule } from './cache/query-cache.module';
     UptimeModule,
     PlaylistsModule,
     SnapshotsModule,
+    PublicApiModule,
   ],
 })
 export class AppModule {

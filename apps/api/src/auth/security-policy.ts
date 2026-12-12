@@ -37,6 +37,7 @@ export function isAdmin(user: Pick<AuthUser, 'isSuperAdmin' | 'permissions'>): b
 }
 
 /** True when this person must set up two-step sign-in before the admin pages open. */
-export function mustEnrolTwoFactor(user: Pick<AuthUser, 'isSuperAdmin' | 'permissions' | 'twoFactorEnabled'>): boolean {
-  return current.requireAdminTwoFactor && !user.twoFactorEnabled && isAdmin(user);
+export function mustEnrolTwoFactor(user: Pick<AuthUser, 'isSuperAdmin' | 'permissions' | 'twoFactorEnabled' | 'isServiceAccount'>): boolean {
+  // A service account has no phone to enrol; it is made and controlled by an administrator who does.
+  return current.requireAdminTwoFactor && !user.isServiceAccount && !user.twoFactorEnabled && isAdmin(user);
 }

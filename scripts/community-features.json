@@ -23,6 +23,7 @@
     "datasources.mssql",
     "datasources.demo",
     "queries.cache",
-    "monitoring.self"
+    "monitoring.self",
+    "api.tokens"
   ]
 }

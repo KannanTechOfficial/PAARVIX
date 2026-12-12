@@ -90,7 +90,8 @@ export class AuthService {
     // Same message and the same work for a missing account, so sign-in does not reveal which emails exist.
     const hash = user?.passwordHash ?? (await this.dummyHash);
     const valid = (await argon2.verify(hash, String(dto.password ?? '')).catch(() => false)) && !!user;
-    if (!user || !user.isActive || !valid) {
+    // Service accounts never sign in; they work only through API tokens.
+    if (!user || !user.isActive || user.isServiceAccount || !valid) {
       this.throttle.recordFailure(email, ip);
       throw new UnauthorizedException('Invalid credentials');
     }

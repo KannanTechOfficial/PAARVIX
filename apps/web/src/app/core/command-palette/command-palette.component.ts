@@ -156,6 +156,8 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
       if (this.auth.can(item.permission)) list.push({ id: `page-${item.path}`, label: tr(item.label), group: pages, icon: item.icon, run: this.go(item.path) });
     }
     list.push({ id: 'page-account', label: tr('account.title'), group: pages, icon: 'users', run: this.go('/account') });
+    list.push({ id: 'api-tokens', label: tr('palette.apiTokens'), group: actions, icon: 'lock', run: () => void this.router.navigate(['/account'], { fragment: 'api-tokens' }) });
+    list.push({ id: 'api-docs', label: tr('palette.apiDocs'), group: actions, icon: 'up', run: () => void window.open('/api/docs', '_blank', 'noopener') });
     return list;
   });
 

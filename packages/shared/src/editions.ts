@@ -54,6 +54,7 @@ export const FEATURES = {
   'datasources.demo': { edition: 'community', label: 'Demo data source: repeatable sample time series, logs, states, server metrics and sales, with a showcase template', built: true },
   'queries.cache': { edition: 'community', label: 'Query result cache: per-source keep time, per-panel opt-out, safe with row rules', built: true },
   'monitoring.self': { edition: 'community', label: 'Paarvix monitors itself: Prometheus /metrics, health and readiness checks', built: true },
+  'api.tokens': { edition: 'community', label: 'Service accounts, API tokens and a documented REST API with OpenAPI', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

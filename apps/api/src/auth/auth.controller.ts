@@ -28,6 +28,7 @@ import { GoogleService, GoogleSignInError } from './google.service';
 import { type AuthUser, CurrentUser } from '../access/auth-user';
 import { SessionsService, type SessionMeta } from './sessions.service';
 import { TwoFactorService } from './two-factor.service';
+import { NoApiTokens } from '../api-tokens/token-routes';
 
 /**
  * The refresh cookie is sent to /api/auth/* only (refresh, logout), never to data routes.
@@ -45,6 +46,8 @@ const metaOf = (req: FastifyRequest): SessionMeta => ({
 });
 
 @Controller('auth')
+// Sign-in, sessions and two-step settings are for people at a browser, never for API tokens.
+@NoApiTokens()
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
