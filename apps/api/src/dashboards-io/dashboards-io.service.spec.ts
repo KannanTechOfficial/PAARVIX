@@ -166,7 +166,7 @@ describe('DashboardsIoService', () => {
     expect(doc.dashboards.map((d) => d.uid)).toEqual(['d-abc123']);
     expect(doc.datasources).toEqual([{ ref: 'ds-1', name: 'College DB', type: 'postgres' }]);
     expect(doc.queries).toEqual([expect.objectContaining({ ref: 'q-1', kind: 'sql', sql: 'select 1', datasource: 'ds-1' })]);
-    expect(doc.dashboards[0].config.panels.map((p) => p.queryId)).toEqual(['q-1', undefined]);
+    expect(doc.dashboards[0].config.panels.map((p) => p.queries)).toEqual([[{ refId: 'A', queryId: 'q-1' }], undefined]);
     expect(doc.warnings[0]).toContain('Theirs');
   });
 

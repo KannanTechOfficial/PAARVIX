@@ -25,6 +25,7 @@
     "queries.cache",
     "monitoring.self",
     "api.tokens",
-    "teams.permissions"
+    "teams.permissions",
+    "panels.queries"
   ]
 }

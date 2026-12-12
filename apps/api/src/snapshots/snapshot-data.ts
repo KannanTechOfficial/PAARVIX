@@ -8,19 +8,21 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   type DashboardConfig, type FilterValues, MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_ROWS_PER_PANEL, SNAPSHOT_QUERY_MARK, type SnapshotDocument,
-  type SnapshotPanelData,
+  type SnapshotPanelData, panelQueriesOf,
 } from '@paarvix/shared';
 
 /**
  * The layout and panel settings without anything that points at live data: saved query ids become a
- * marker, query-driven filter choices lose their query, and data links are dropped (they lead to live pages).
+ * marker (and queries written in a panel, expressions and query options are dropped), query-driven filter choices lose their query, and data links are dropped (they lead to live pages).
  */
 export function stripConfig(cfg: DashboardConfig): DashboardConfig {
   return {
     ...cfg,
     panels: cfg.panels.map((p) => {
       const { links: _links, ...viz } = p.viz;
-      return { ...p, queryId: p.queryId ? SNAPSHOT_QUERY_MARK : undefined, viz };
+      // Queries written in the panel hold SQL or PromQL, and expressions name them: neither is kept.
+      const { queries: _q, expressions: _e, merge: _m, queryOptions: _o, ...rest } = p;
+      return { ...rest, queryId: panelQueriesOf(p).length ? SNAPSHOT_QUERY_MARK : undefined, viz };
     }),
     filters: (cfg.filters ?? []).map((f) => {
       const { optionsQueryId: _drop, ...rest } = f;

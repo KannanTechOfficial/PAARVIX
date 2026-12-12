@@ -40,7 +40,7 @@ Limits: about 900 KB per file, 200 dashboards, 1000 queries.
 ```json
 {
   "format": "paarvix-dashboards",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "paarvixVersion": "0.1.0-alpha.0",
   "exportedAt": "2026-11-15T10:00:00.000Z",
   "datasources": [{ "ref": "ds-1", "name": "College DB", "type": "postgres" }],
@@ -50,7 +50,7 @@ Limits: about 900 KB per file, 200 dashboards, 1000 queries.
     "title": "Exam results",
     "tags": ["exams"],
     "folder": "College/Exams",
-    "config": { "schemaVersion": 2, "panels": [{ "id": "p1", "title": "Pass %", "queryId": "q-1", "viz": { "type": "bar" }, "x": 0, "y": 0, "w": 6, "h": 4 }] }
+    "config": { "schemaVersion": 2, "panels": [{ "id": "p1", "title": "Pass %", "queries": [{ "refId": "A", "queryId": "q-1" }], "viz": { "type": "bar" }, "x": 0, "y": 0, "w": 6, "h": 4 }] }
   }]
 }
 ```
@@ -59,6 +59,9 @@ Limits: about 900 KB per file, 200 dashboards, 1000 queries.
 - `uid` is the dashboard's portable id (its address name). It decides what counts as "already exists".
 - A query with only `ref`, `name` and `datasource` (no `kind`) is a link: on import it is matched to a
   saved query with that name.
+- A panel lists its queries under `queries` (A, B, ...). Each is a query placeholder (`queryId`) or a query
+  written in the panel (`inline: { datasource, kind, sql, spec }`, with a data source placeholder). Expressions,
+  `merge` and `queryOptions` travel as they are. Version 1 files (one `queryId` per panel) are upgraded on import.
 - `tags` and `folder` are optional and ignored for now.
 - A plain dashboard object as the API returns it (`{ "title": ..., "config": ... }`) is also accepted;
   its panels come without queries.

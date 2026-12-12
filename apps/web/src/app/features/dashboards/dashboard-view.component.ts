@@ -13,7 +13,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardFilter, type DashboardPanel, type DashboardSection, type FilterValues, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
   CHART_VIZ_TYPES, MAX_IMAGE_DATA_URL, MAX_THRESHOLDS, type PanelThreshold, type PanelVizType, THRESHOLD_TONES,
-  defaultRole, effectiveFilterValues, filterValuesFromParams, isEmbedAllowed, needsQuery, upgradeDashboardConfig,
+  defaultRole, effectiveFilterValues, filterValuesFromParams, isEmbedAllowed, needsQuery, panelQueriesOf, upgradeDashboardConfig,
   DEFAULT_TIME_RANGE, TIME_KEY, refreshMs, resolveTimeRange, SNAPSHOT_EXPIRY_CHOICES, type SnapshotExpiry,
 } from '@paarvix/shared';
 import { TimeRangeBarComponent } from './time/time-range-bar.component';
@@ -22,7 +22,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { AdminApiService, type AdminUser, type Role, errorText } from '../../core/services/admin-api.service';
 import { DashboardsApiService, type DashboardItem } from '../../core/services/dashboards-api.service';
 import { IconComponent } from '../../core/ui/icon.component';
-import { QueriesApiService, type SavedQuery } from '../queries/queries-api.service';
+import { QueriesApiService, type SavedQuery, type SourceItem } from '../queries/queries-api.service';
+import { PanelQueriesEditorComponent } from './panel-queries-editor.component';
 import { PanelComponent } from './panel.component';
 import { AppBarService } from '../../core/services/app-bar.service';
 import { DashboardCanvasComponent } from './viewer/dashboard-canvas.component';
@@ -62,7 +63,7 @@ const newId = () => `p${Math.random().toString(36).slice(2, 10)}`;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule, RouterLink, TranslatePipe, IconComponent, PanelComponent, Gridster, GridsterItem, DashboardCanvasComponent,
-    FilterBarComponent, FilterEditorComponent, SharePanelComponent, PanelOptionsEditorComponent, TimeRangeBarComponent,
+    FilterBarComponent, FilterEditorComponent, SharePanelComponent, PanelOptionsEditorComponent, TimeRangeBarComponent, PanelQueriesEditorComponent,
   ],
   templateUrl: './dashboard-view.component.html',
   styleUrl: './dashboard-view.component.scss',
@@ -154,6 +155,8 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   teamIds = new Set<string>();
   readonly people = signal<AdminUser[]>([]);
   readonly savedQueries = signal<SavedQuery[]>([]);
+  /** Data sources for queries written inside a panel. */
+  readonly sources = signal<SourceItem[]>([]);
 
   // Editor state
   readonly items = signal<GridItem[]>([]);
@@ -416,6 +419,7 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.editing.set(true);
     this.history.reset(this.snapshot());
     this.embeds.ensure();
+    if (this.auth.can('datasources:query')) this.queries.sources().subscribe({ next: (list) => this.sources.set(list), error: () => undefined });
     this.queries.saved().subscribe({
       next: (q) => {
         this.savedQueries.set(q);
@@ -467,8 +471,13 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.items.update((list) => list.map((i) => {
       if (i.panel.id !== id) return i;
       const panel = { ...i.panel, ...patch, viz: { ...i.panel.viz, ...(vizPatch ?? {}) } };
-      if (!needsQuery(panel.viz.type)) panel.queryId = undefined;
-      else if (!panel.queryId) panel.queryId = this.savedQueries()[0]?.id;
+      if (!needsQuery(panel.viz.type)) {
+        panel.queryId = undefined;
+        panel.queries = undefined;
+        panel.expressions = undefined;
+        panel.merge = undefined;
+        panel.queryOptions = undefined;
+      } else if (!panelQueriesOf(panel).length) panel.queryId = this.savedQueries()[0]?.id;
       return { ...i, panel };
     }));
     this.record(`p:${id}:${Object.keys(patch).join(',')}:${Object.keys(vizPatch ?? {}).join(',')}`);

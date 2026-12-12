@@ -12,7 +12,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   type DashboardPanel, type DataLink, type FilterValues, type FooterCalc, type LinkContext, type PanelRole, type SnapshotPanelData, type TableColumn,
   TIME_VIZ_TYPES,
-  fillLink, isEmbedAllowed, isSafeImageSrc, mapValue, toneFor,
+  fillLink, isEmbedAllowed, isSafeImageSrc, mapValue, panelQueriesOf, toneFor,
 } from '@paarvix/shared';
 import { Router } from '@angular/router';
 import type { ShareAccess } from '../../../core/services/share-api.service';
@@ -30,6 +30,8 @@ import { type PanelSnapshot, download, downloadDataUrl, fileName, toCsv, toXlsx 
 import { EmbedsService } from '../../../core/services/embeds.service';
 import { configOf, displayValue, formatWith, legendTable, valueColour } from '../../../core/charts/panel-charts-extra';
 import { DashListPanelComponent } from './dash-list-panel.component';
+import { PanelInspectorComponent } from './panel-inspector.component';
+import { AuthService } from '../../../core/services/auth.service';
 
 export type ViewerLayout = 'desktop' | 'phone' | 'wall';
 
@@ -38,7 +40,7 @@ export type ViewerLayout = 'desktop' | 'phone' | 'wall';
   selector: 'pvx-viewer-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, NgxEchartsDirective, IconComponent, NgTemplateOutlet, DashListPanelComponent],
+  imports: [TranslatePipe, NgxEchartsDirective, IconComponent, NgTemplateOutlet, DashListPanelComponent, PanelInspectorComponent],
   providers: [provideEchartsCore({ echarts })],
   host: { '[class]': '"vp role-" + role() + " lay-" + layout()' },
   templateUrl: './viewer-panel.component.html',
@@ -66,7 +68,21 @@ export class ViewerPanelComponent implements OnChanges {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly embeds = inject(EmbedsService);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
   private chartInstance: ECharts | null = null;
+
+  /** The query inspector: for people who may run queries, never on share links or TV walls. */
+  readonly inspecting = signal(false);
+  readonly canInspect = computed(() => !this.share() && this.layout() !== 'wall' && this.auth.can('datasources:query') && panelQueriesOf(this.panel()).length > 0);
+  /** Says when this panel looks at a different window from the dashboard (its own relative time or a time shift). */
+  readonly timeNote = computed(() => {
+    const o = this.panel().queryOptions;
+    if (!o?.timeFrom && !o?.timeShift) return '';
+    const parts: string[] = [];
+    if (o.timeFrom) parts.push(this.t.instant('pq.note.last', { span: o.timeFrom }));
+    if (o.timeShift) parts.push(this.t.instant('pq.note.shift', { span: o.timeShift }));
+    return parts.join(' · ');
+  });
 
   readonly result = signal<PanelData | null>(null);
   readonly loading = signal(false);
@@ -110,12 +126,12 @@ export class ViewerPanelComponent implements OnChanges {
 
   ngOnChanges() {
     const p = this.panel();
-    const key = `${this.dashboardId()}|${p.id}|${p.queryId}|${this.asRole()}|${this.refreshKey()}|${JSON.stringify(this.filters())}|${this.share()?.key ?? ''}|${this.frozen() ? 'frozen' : ''}`;
+    const key = `${this.dashboardId()}|${p.id}|${JSON.stringify([p.queryId, p.queries, p.expressions, p.merge, p.queryOptions])}|${this.asRole()}|${this.refreshKey()}|${JSON.stringify(this.filters())}|${this.share()?.key ?? ''}|${this.frozen() ? 'frozen' : ''}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.sub?.unsubscribe();
     if (p.viz.type === 'iframe') this.embeds.ensure();
-    if (p.viz.type === 'text' || p.viz.type === 'image' || p.viz.type === 'iframe' || p.viz.type === 'dashlist' || !p.queryId) return;
+    if (p.viz.type === 'text' || p.viz.type === 'image' || p.viz.type === 'iframe' || p.viz.type === 'dashlist' || !panelQueriesOf(p).length) return;
     const frozen = this.frozen();
     if (frozen) {
       this.loading.set(false);

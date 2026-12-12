@@ -47,6 +47,7 @@ export const FEATURES = {
   'dashboards.organize': { edition: 'community', label: 'Dashboard folders (nested, with folder permissions), tags, search and starred dashboards', built: true },
   'alerts.pending': { edition: 'community', label: 'Alerts that fire only after a condition holds for N minutes', built: true },
   'dashboards.io': { edition: 'community', label: 'Dashboards as code: export and import dashboards as JSON, one or all at once', built: true },
+  'panels.queries': { edition: 'community', label: 'Several queries per panel, expressions (math, reduce, resample, threshold), query inspector and per-panel query options', built: true },
   'dashboards.playlists': { edition: 'community', label: 'Playlists and TV/kiosk mode: rotate dashboards full screen, by dashboard, tag or folder', built: true },
   'datasources.influxClickhouse': { edition: 'community', label: 'InfluxDB (1, 2 and 3) and ClickHouse sources, with SQL and InfluxQL editors', built: true },
   'dashboards.snapshots': { edition: 'community', label: 'Snapshots: a frozen copy of a dashboard and its data, opened through a share link', built: true },

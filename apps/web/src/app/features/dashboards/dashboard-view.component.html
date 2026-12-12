@@ -234,12 +234,8 @@
               }
               @case ('dashlist') {}
               @default {
-                <label class="pvx-field"><span>{{ 'dashboards.query' | translate }}</span>
-                  <select class="pvx-select" [ngModel]="s.panel.queryId" (ngModelChange)="updatePanel(s.panel.id, { queryId: $event })">
-                    @for (q of savedQueries(); track q.id) { <option [value]="q.id">{{ q.name }} · {{ q.datasource.name }}</option> }
-                  </select>
-                  @if (!savedQueries().length) { <small><a routerLink="/queries">{{ 'dashboards.makeQuery' | translate }}</a></small> }
-                </label>
+                <pvx-panel-queries-editor [panel]="s.panel" [savedQueries]="savedQueries()" [sources]="sources()"
+                  [canWriteInline]="auth.can('datasources:query')" (patch)="updatePanel(s.panel.id, $event)" />
                 <div class="pvx-field">
                   <label class="pvx-check"><input type="checkbox" [checked]="!!s.panel.noCache" [attr.aria-describedby]="'nocache-' + s.panel.id"
                     (change)="updatePanel(s.panel.id, { noCache: $any($event.target).checked || undefined })" />

@@ -8,7 +8,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type {
-  DashboardConfig, DashboardDocument, FolderGrant, FolderLevel, FilterValues, ImportPreview, ImportRequest, ImportResult, QueryResult, ShareLinkInput, ShareLinkView,
+  DashboardConfig, DashboardDocument, FolderGrant, FolderLevel, FilterValues, ImportPreview, PanelInspectResult, ImportRequest, ImportResult, QueryResult, ShareLinkInput, ShareLinkView,
 } from '@paarvix/shared';
 
 export interface DashboardItem {
@@ -54,7 +54,12 @@ export interface NamedGrant extends FolderGrant { name: string; detail?: string 
 /** Where stars were kept in the browser before they moved to the server. */
 const LOCAL_STARS_KEY = 'pvx.favouriteDashboards';
 
-export interface PanelResult extends QueryResult { durationMs: number; ranAt: string }
+export interface PanelResult extends QueryResult {
+  durationMs: number;
+  ranAt: string;
+  /** Set when the panel's own query options (relative time, time shift) changed the window it looked at. */
+  time?: { from: number; to: number };
+}
 
 /** Where a dashboard opens: template screens keep their own routes. */
 export function dashboardRoute(d: Pick<DashboardItem, 'id' | 'slug' | 'template'>): string {
@@ -84,6 +89,10 @@ export class DashboardsApiService {
   remove(id: string) { return this.http.delete(`/api/dashboards/${encodeURIComponent(id)}`); }
   panelData(id: string, panelId: string, asRole?: string | null, filters?: FilterValues) {
     return this.http.post<PanelResult>(`/api/dashboards/${encodeURIComponent(id)}/panels/${encodeURIComponent(panelId)}/data`, { filters: filters ?? {} }, { params: this.params(asRole) });
+  }
+  /** The query inspector (people who may run queries only). */
+  inspectPanel(id: string, panelId: string, filters?: FilterValues) {
+    return this.http.post<PanelInspectResult>(`/api/dashboards/${encodeURIComponent(id)}/panels/${encodeURIComponent(panelId)}/inspect`, { filters: filters ?? {} });
   }
   filterOptions(id: string, filterId: string, asRole?: string | null, filters?: FilterValues) {
     return this.http.post<{ options: string[] }>(`/api/dashboards/${encodeURIComponent(id)}/filters/${encodeURIComponent(filterId)}/options`, { filters: filters ?? {} }, { params: this.params(asRole) });

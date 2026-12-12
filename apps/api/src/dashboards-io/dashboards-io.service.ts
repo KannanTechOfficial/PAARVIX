@@ -9,7 +9,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   DASHBOARD_FILE_FORMAT, DASHBOARD_FILE_VERSION, DASHBOARD_UID, type DashboardConfig, type DashboardDocument, DashboardFileError,
   type DashboardFileQuery, type ImportClashMode, type ImportPreview, type ImportRequest, type ImportResult, MAX_IMPORT_DASHBOARDS,
-  type PanelVizType, needsQuery, readDashboardDocument, suggestDatasource,
+  type PanelQuery, type PanelVizType, needsQuery, panelQueriesOf, readDashboardDocument, suggestDatasource,
 } from '@paarvix/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { DashboardsService } from '../dashboards/dashboards.service';
@@ -36,16 +36,30 @@ type Available = { id: string; name: string; type: string };
 export function bindQueryRefs(
   config: DashboardDocument['dashboards'][number]['config'],
   queryIds: ReadonlyMap<string, string>,
+  datasourceIds: ReadonlyMap<string, string> = new Map(),
 ): { config: DashboardConfig; skipped: string[] } {
   const skipped: string[] = [];
-  const panels = config.panels.flatMap((p) => {
-    const id = p.queryId ? queryIds.get(p.queryId) : undefined;
-    if (!id && needsQuery(p.viz.type as PanelVizType)) {
+  const panels = config.panels.flatMap((p): Record<string, unknown>[] => {
+    const { queryId: _q, queries: _qs, ...rest } = p;
+    if (!needsQuery(p.viz.type as PanelVizType)) return [{ ...rest, queries: undefined, expressions: undefined }];
+    const list = p.queries?.length ? p.queries : p.queryId ? [{ refId: 'A', queryId: p.queryId }] : [];
+    // A panel missing any of its queries is skipped whole: its expressions could not be worked out.
+    const bound: PanelQuery[] = [];
+    for (const q of list) {
+      if (q.queryId) {
+        const id = queryIds.get(q.queryId);
+        if (id) bound.push({ refId: q.refId, queryId: id, ...(q.hide && { hide: true }) });
+      } else if (q.inline) {
+        const datasourceId = datasourceIds.get(q.inline.datasource);
+        const { datasource: _d, ...inline } = q.inline;
+        if (datasourceId) bound.push({ refId: q.refId, inline: { ...inline, datasourceId }, ...(q.hide && { hide: true }) });
+      }
+    }
+    if (!bound.length || bound.length !== list.length) {
       skipped.push(p.title || p.id);
       return [];
     }
-    const { queryId: _q, ...rest } = p;
-    return [{ ...rest, ...(id && { queryId: id }) }];
+    return [{ ...rest, queryId: bound.find((q) => q.queryId)?.queryId, queries: bound }];
   });
   const filters = (config.filters ?? []).map((f) => {
     const { optionsQueryId: ref, ...rest } = f;
@@ -108,9 +122,15 @@ export class DashboardsIoService {
 
     const warnings: string[] = [];
     const usedIds = new Set<string>();
+    const inlineDs = new Set<string>();
     for (const d of list) {
       const c = d.config as unknown as StoredConfig;
-      for (const p of c.panels ?? []) if (p.queryId) usedIds.add(p.queryId);
+      for (const p of c.panels ?? []) {
+        for (const q of panelQueriesOf(p)) {
+          if (q.queryId) usedIds.add(q.queryId);
+          if (q.inline) inlineDs.add(q.inline.datasourceId);
+        }
+      }
       for (const f of c.filters ?? []) if (f.optionsQueryId) usedIds.add(f.optionsQueryId);
     }
     const found = await this.prisma.query.findMany({
@@ -160,12 +180,36 @@ export class DashboardsIoService {
       });
     }
 
+    // Data sources of queries written inside panels: only ones this person may use, by name and type.
+    const inlineRows = !inlineDs.size ? [] : await this.prisma.datasource.findMany({ where: { id: { in: [...inlineDs] } }, select: { id: true, name: true, type: true } });
+    for (const ds of inlineRows) {
+      if (dsRefs.has(ds.id)) continue;
+      try {
+        await this.datasources.assertCanUse(ds.id, user);
+      } catch {
+        warnings.push(`Panel queries on the data source "${ds.name}", which you cannot use, were left out`);
+        continue;
+      }
+      const dsRef = `ds-${dsRefs.size + 1}`;
+      dsRefs.set(ds.id, dsRef);
+      datasources.push({ ref: dsRef, name: ds.name.slice(0, 100), type: ds.type });
+    }
+
     const dashboards = list.map((d) => {
       const c = d.config as unknown as StoredConfig;
       const panels = (c.panels ?? []).map((p) => {
-        const { queryId, ...rest } = p;
-        const r = queryId ? queryRefs.get(queryId) : undefined;
-        return { ...rest, ...(r && { queryId: r }) };
+        const { queryId: _q, queries: _qs, ...rest } = p;
+        const queries = panelQueriesOf(p).flatMap((q): Record<string, unknown>[] => {
+          if (q.queryId) {
+            const r = queryRefs.get(q.queryId);
+            return r ? [{ refId: q.refId, queryId: r, ...(q.hide && { hide: true }) }] : [];
+          }
+          const dsRef = q.inline ? dsRefs.get(q.inline.datasourceId) : undefined;
+          if (!q.inline || !dsRef) return [];
+          const { datasourceId: _id, ...inline } = q.inline;
+          return [{ refId: q.refId, inline: { ...inline, datasource: dsRef }, ...(q.hide && { hide: true }) }];
+        });
+        return { ...rest, ...(queries.length && { queries }) };
       });
       const filters = (c.filters ?? []).map((f) => {
         const { optionsQueryId, ...rest } = f;
@@ -211,10 +255,20 @@ export class DashboardsIoService {
   private usedQueryRefs(doc: DashboardDocument): Set<string> {
     const used = new Set<string>();
     for (const d of doc.dashboards) {
-      for (const p of d.config.panels) if (p.queryId) used.add(p.queryId);
+      for (const p of d.config.panels) {
+        if (p.queryId) used.add(p.queryId);
+        for (const q of p.queries ?? []) if (q.queryId) used.add(q.queryId);
+      }
       for (const f of d.config.filters ?? []) if (f.optionsQueryId) used.add(f.optionsQueryId);
     }
     return used;
+  }
+
+  /** Data source placeholders needed: those of used queries, and those of queries written in panels. */
+  private neededDatasources(doc: DashboardDocument, used: ReadonlySet<string>): Set<string> {
+    const needed = new Set(doc.queries.filter((q) => used.has(q.ref)).map((q) => q.datasource));
+    for (const d of doc.dashboards) for (const p of d.config.panels) for (const q of p.queries ?? []) if (q.inline) needed.add(q.inline.datasource);
+    return needed;
   }
 
   async preview(user: AuthUser, text: unknown): Promise<ImportPreview> {
@@ -226,7 +280,7 @@ export class DashboardsIoService {
     });
     const saved = doc.queries.some((q) => !q.kind) ? await this.queries.list(user) : [];
     const used = this.usedQueryRefs(doc);
-    const neededDs = new Set(doc.queries.filter((q) => used.has(q.ref)).map((q) => q.datasource));
+    const neededDs = this.neededDatasources(doc, used);
     const warnings: string[] = [];
     if (doc.dashboards.some((d) => d.tags?.length || d.folder)) warnings.push('Tags and folders in this file are not supported yet and will be ignored');
     return {
@@ -248,7 +302,7 @@ export class DashboardsIoService {
     const onClash: ImportClashMode = req?.onClash === 'overwrite' ? 'overwrite' : 'copy';
     const used = this.usedQueryRefs(doc);
     const neededQueries = doc.queries.filter((q) => used.has(q.ref));
-    const dsMap = checkDatasourceMap(doc, (req?.datasourceMap ?? {}) as Record<string, unknown>, await this.available(user), new Set(neededQueries.map((q) => q.datasource)));
+    const dsMap = checkDatasourceMap(doc, (req?.datasourceMap ?? {}) as Record<string, unknown>, await this.available(user), this.neededDatasources(doc, used));
 
     const warnings: string[] = [];
     const queryIds = new Map<string, string>();
@@ -274,7 +328,7 @@ export class DashboardsIoService {
     const result: ImportResult['dashboards'] = [];
     const failed: { uid: string; title: string; error: string }[] = [];
     for (const entry of doc.dashboards) {
-      const { config, skipped } = bindQueryRefs(entry.config, queryIds);
+      const { config, skipped } = bindQueryRefs(entry.config, queryIds, dsMap);
       if (skipped.length) warnings.push(`"${entry.title}": ${skipped.length} panel(s) without their query were skipped`);
       try {
         result.push(await this.saveOne(entry, config, onClash, user));

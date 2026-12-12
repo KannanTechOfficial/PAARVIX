@@ -16,6 +16,9 @@
  * - schemaVersion is the file format's version. Older files are upgraded by upgradeDashboardDocument,
  *   so a file exported today can still be imported after the format changes.
  * - tags and folder are optional; a server that does not support them ignores them.
+ * - Version 2: a panel lists its queries (A, B, ...), each a query placeholder or a query written in the panel
+ *   with a data source placeholder, plus its expressions, merge setting and query options. Version 1 files,
+ *   with one queryId per panel, are upgraded on import.
  *
  * This schema checks shape and size. The server then checks every panel option in full, as it does for
  * any dashboard save, so nothing unknown or unsafe is stored.
@@ -23,10 +26,11 @@
 import { z } from 'zod';
 import { MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES } from './dashboard';
 import { MAX_FILTERS } from './filters';
+import { MAX_PANEL_EXPRESSIONS, MAX_PANEL_QUERIES, PANEL_REF_ID } from './panel-queries';
 
 export const DASHBOARD_FILE_FORMAT = 'paarvix-dashboards';
 /** The current file format version. Raise it, and add a step to DOCUMENT_UPGRADES, when the format changes. */
-export const DASHBOARD_FILE_VERSION = 1;
+export const DASHBOARD_FILE_VERSION = 2;
 /** Largest file the server accepts (characters of JSON). Matches the API's request size limit. */
 export const MAX_IMPORT_CHARS = 900_000;
 export const MAX_IMPORT_DASHBOARDS = 200;
@@ -40,11 +44,29 @@ export const DASHBOARD_UID = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const ref = z.string().regex(IO_REF, 'must be a short placeholder like "ds-1"');
 const shortText = (max: number) => z.string().max(max);
 
+/** One of a panel's queries in a file: a query placeholder, or a query written in the panel on a data source placeholder. */
+const panelFileQuerySchema = z.object({
+  refId: z.string().regex(PANEL_REF_ID),
+  queryId: ref.optional(),
+  inline: z.object({
+    datasource: ref,
+    kind: z.enum(['builder', 'sql', 'promql']),
+    sql: z.string().max(100_000).optional(),
+    spec: z.record(z.string(), z.unknown()).optional(),
+  }).optional(),
+  hide: z.boolean().optional(),
+});
+
 const panelSchema = z.object({
   id: z.string().min(1).max(64),
   title: shortText(200),
-  /** A query placeholder from the file's queries list. */
+  /** Version 1 only: a query placeholder from the file's queries list. Upgraded into queries. */
   queryId: ref.optional(),
+  queries: z.array(panelFileQuerySchema).max(MAX_PANEL_QUERIES).optional(),
+  // Checked in full by the server when the dashboard is saved.
+  expressions: z.array(z.looseObject({ refId: z.string().max(10) })).max(MAX_PANEL_EXPRESSIONS).optional(),
+  merge: z.looseObject({}).optional(),
+  queryOptions: z.looseObject({}).optional(),
   // Panel options are checked in full by the server when the dashboard is saved.
   viz: z.looseObject({ type: z.enum(PANEL_VIZ_TYPES as [string, ...string[]]) }),
   role: z.enum(PANEL_ROLES as [string, ...string[]]).optional(),
@@ -128,6 +150,11 @@ export const dashboardDocumentSchema = z
       uids.add(d.uid);
       for (const p of d.config.panels) {
         if (p.queryId && !qRefs.has(p.queryId)) ctx.addIssue({ code: 'custom', message: `Panel "${p.title || p.id}" uses an unknown query placeholder "${p.queryId}"` });
+        for (const q of p.queries ?? []) {
+          if (q.queryId && !qRefs.has(q.queryId)) ctx.addIssue({ code: 'custom', message: `Panel "${p.title || p.id}" uses an unknown query placeholder "${q.queryId}"` });
+          if (q.inline && !dsRefs.has(q.inline.datasource)) ctx.addIssue({ code: 'custom', message: `Panel "${p.title || p.id}" uses an unknown data source placeholder "${q.inline.datasource}"` });
+          if (!q.queryId === !q.inline) ctx.addIssue({ code: 'custom', message: `Panel "${p.title || p.id}": query ${q.refId} needs either a query placeholder or a query of its own` });
+        }
       }
       for (const f of d.config.filters ?? []) {
         if (f.optionsQueryId && !qRefs.has(f.optionsQueryId)) ctx.addIssue({ code: 'custom', message: `Filter "${f.label}" uses an unknown query placeholder "${f.optionsQueryId}"` });
@@ -184,6 +211,25 @@ export const DOCUMENT_UPGRADES: Record<number, DocumentUpgrade> = {
       },
     ],
   }),
+  // Version 2: one queryId per panel becomes the panel's query A.
+  1: (doc) => ({
+    ...doc,
+    schemaVersion: 2,
+    dashboards: Array.isArray(doc['dashboards'])
+      ? doc['dashboards'].map((d) => {
+        if (!d || typeof d !== 'object') return d;
+        const config = (d as { config?: unknown }).config as { panels?: unknown } | undefined;
+        if (!config || typeof config !== 'object' || !Array.isArray(config.panels)) return d;
+        const panels = config.panels.map((p) => {
+          if (!p || typeof p !== 'object') return p;
+          const { queryId, ...rest } = p as Record<string, unknown>;
+          if (typeof queryId !== 'string' || Array.isArray(rest['queries'])) return rest;
+          return { ...rest, queries: [{ refId: 'A', queryId }] };
+        });
+        return { ...d, config: { ...config, panels } };
+      })
+      : doc['dashboards'],
+  }),
 };
 
 function stripQueryIds(config: unknown): unknown {
@@ -191,7 +237,7 @@ function stripQueryIds(config: unknown): unknown {
   const c = config as { panels?: unknown; filters?: unknown };
   return {
     ...c,
-    panels: Array.isArray(c.panels) ? c.panels.map((p) => (p && typeof p === 'object' ? { ...p, queryId: undefined } : p)) : c.panels,
+    panels: Array.isArray(c.panels) ? c.panels.map((p) => (p && typeof p === 'object' ? { ...p, queryId: undefined, queries: undefined, expressions: undefined } : p)) : c.panels,
     filters: Array.isArray(c.filters) ? c.filters.map((f) => (f && typeof f === 'object' ? { ...f, optionsQueryId: undefined } : f)) : c.filters,
   };
 }

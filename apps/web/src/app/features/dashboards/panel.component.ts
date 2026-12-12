@@ -7,7 +7,7 @@
 
 import { ChangeDetectionStrategy, Component, OnChanges, computed, inject, input, output, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { type DashboardPanel, isEmbedAllowed, isSafeImageSrc, needsQuery, toneFor } from '@paarvix/shared';
+import { type DashboardPanel, isEmbedAllowed, isSafeImageSrc, needsQuery, panelQueriesOf, toneFor } from '@paarvix/shared';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import type { EChartsCoreOption } from 'echarts/core';
 import { chartKindOf, echarts, panelChartOptions, panelFields, numberFields as numberFieldsOf } from '../../core/charts/panel-chart';
@@ -171,7 +171,7 @@ export class PanelComponent implements OnChanges {
   ngOnChanges() {
     const p = this.panel();
     // Reload only when what is shown changes, not on every move or resize.
-    const key = `${this.dashboardId()}|${p.id}|${p.queryId}|${this.asRole()}|${this.refreshKey()}`;
+    const key = `${this.dashboardId()}|${p.id}|${JSON.stringify([p.queryId, p.queries, p.expressions, p.merge, p.queryOptions])}|${this.asRole()}|${this.refreshKey()}`;
     if (p.viz.type === 'iframe') this.embeds.ensure();
     if (key === this.lastKey) return;
     this.lastKey = key;
@@ -181,7 +181,7 @@ export class PanelComponent implements OnChanges {
   private load() {
     const p = this.panel();
     this.sub?.unsubscribe();
-    if (!needsQuery(p.viz.type) || !p.queryId) return;
+    if (!needsQuery(p.viz.type) || !panelQueriesOf(p).length) return;
     this.loading.set(true);
     this.error.set('');
     this.sub = this.api.panelData(this.dashboardId(), p.id, this.asRole()).subscribe({

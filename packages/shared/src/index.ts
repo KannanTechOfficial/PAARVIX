@@ -81,3 +81,5 @@ export * from './connector-configs';
 export * from './query-cache';
 export * from './api-tokens';
 export * from './teams';
+export * from './expressions';
+export * from './panel-queries';

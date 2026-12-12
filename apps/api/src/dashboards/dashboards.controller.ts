@@ -75,6 +75,14 @@ export class DashboardsController {
     return this.dashboardsService.panelData(id, panelId, user, asRole || undefined, asUser || undefined, body?.filters);
   }
 
+  /** The query inspector. Needs the right to run queries as well as to view; never available through share links. */
+  @Post(':id/panels/:panelId/inspect')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('dashboards:read', 'datasources:query')
+  inspectPanel(@Param('id') id: string, @Param('panelId') panelId: string, @CurrentUser() user: AuthUser, @Body() body?: { filters?: unknown }) {
+    return this.dashboardsService.inspectPanel(id, panelId, user, body?.filters);
+  }
+
   @Post(':id/filters/:filterId/options')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('dashboards:read')

@@ -4,6 +4,19 @@
   Licensed under the GNU Affero General Public License v3.0. See LICENSE.
   Commercial licenses: support@kannantech.com
 -->
+<ng-template #inspectTools>
+  @if (timeNote(); as note) { <span class="time-note" [attr.title]="note">{{ note }}</span> }
+  @if (canInspect()) {
+    <button type="button" class="toggle" (click)="inspecting.set(true)" [attr.aria-label]="'pq.inspect.open' | translate: { title: panel().title }"
+      [attr.title]="'pq.inspect.button' | translate">
+      <pvx-icon name="code" [size]="16" />
+    </button>
+  }
+</ng-template>
+@if (inspecting()) {
+  <pvx-panel-inspector [dashboardId]="dashboardId()" [panel]="panel()" [filters]="filters()" (close)="inspecting.set(false)" />
+}
+
 <ng-template #exportMenu>
   @if (result()?.rows?.length && layout() !== 'wall') {
     <div class="export" (keydown)="onMenuKey($event)">
@@ -131,6 +144,7 @@
     <header class="head">
       <h3 class="title">{{ panel().title }}</h3>
       @if (result(); as r) { <span class="count pvx-num">{{ 'dashboards.rowCount' | translate: { count: r.rows.length } }}</span> }
+      <ng-container *ngTemplateOutlet="inspectTools" />
       <ng-container *ngTemplateOutlet="exportMenu" />
     </header>
     @if (loading()) {
@@ -161,6 +175,7 @@
           <pvx-icon [name]="asTable() ? 'chart' : 'table'" [size]="16" />
         </button>
       }
+      <ng-container *ngTemplateOutlet="inspectTools" />
       <ng-container *ngTemplateOutlet="exportMenu" />
     </header>
     @if (loading()) {
