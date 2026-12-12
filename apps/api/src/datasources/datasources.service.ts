@@ -5,10 +5,10 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { SUPER_ADMIN } from '@paarvix/shared';
+import { SUPER_ADMIN, cacheTtlInputSchema } from '@paarvix/shared';
 import { type AuthUser, can } from '../access/auth-user';
-import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { Filter, QuerySpec, SecurityContext } from '@paarvix/shared';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import type { Filter, QueryResult, QuerySpec, SecurityContext } from '@paarvix/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConnectorRegistry } from './connectors/connector-registry';
 import type { LoadedDatasource } from './connectors/connector';
@@ -18,12 +18,22 @@ import { decryptSecret, encryptSecret } from './secret.util';
 import { SheetSyncService } from './sheet-sync.service';
 import { SqliteConnector } from './connectors/sqlite.connector';
 import { type PromRunOptions, assertPromExpr, promLookup, runPromql } from './connectors/prometheus.connector';
+import { QueryCacheService } from '../cache/query-cache.service';
+import type { CachedQueryKind } from '../cache/cache-key';
+import { MetricsService } from '../metrics/metrics.service';
 
 /** Source types created by uploading a file. */
 export const UPLOAD_TYPES = ['excel', 'csv', 'sqlite'] as const;
 export type UploadType = (typeof UPLOAD_TYPES)[number];
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** How a caller wants a query run. `cache: true` lets the result come from (and go to) the query cache. */
+export interface RunOptions {
+  cache?: boolean;
+}
+
+type Loaded = LoadedDatasource & { cacheTtlSeconds: number };
 
 @Injectable()
 export class DatasourcesService {
@@ -33,6 +43,8 @@ export class DatasourcesService {
     private readonly tableStore: TableStore,
     private readonly sheetSync: SheetSyncService,
     private readonly sqlite: SqliteConnector,
+    @Optional() private readonly cache?: QueryCacheService,
+    @Optional() private readonly metrics?: MetricsService,
   ) {}
 
   private readonly logger = new Logger(DatasourcesService.name);
@@ -55,7 +67,7 @@ export class DatasourcesService {
     return { ...ds, config };
   }
 
-  private async load(id: string): Promise<LoadedDatasource> {
+  private async load(id: string): Promise<Loaded> {
     const ds = await this.prisma.datasource.findUnique({ where: { id } });
     if (!ds) {
       throw new NotFoundException(`Datasource ${id} not found`);
@@ -67,7 +79,32 @@ export class DatasourcesService {
         if (v) config[name[0].toLowerCase() + name.slice(1)] = decryptSecret(String(v));
       } else config[k] = v;
     }
-    return { id: ds.id, type: ds.type, config };
+    return { id: ds.id, type: ds.type, config, cacheTtlSeconds: ds.cacheTtlSeconds ?? 0 };
+  }
+
+  /**
+   * Runs one query that has already passed every check, with `ctx` holding the effective row filters.
+   * The cache key includes that ctx, so a result is only ever shared by runs with the same security.
+   */
+  private execute(ds: Loaded, kind: CachedQueryKind, query: unknown, ctx: SecurityContext, opts: RunOptions | undefined, fn: () => Promise<QueryResult>): Promise<QueryResult> {
+    const timed = () => (this.metrics ? this.metrics.timeQuery(ds.type, kind, fn) : fn());
+    if (!opts?.cache || !this.cache || ds.cacheTtlSeconds <= 0) return timed();
+    return this.cache.run({ sourceId: ds.id, ttlSeconds: ds.cacheTtlSeconds, key: { kind, query, ctx } }, timed);
+  }
+
+  /** Kept results of this source are dropped: its data, settings or rules changed. */
+  private async invalidate(id: string) {
+    await this.cache?.invalidateSource(id);
+  }
+
+  /** How long this source keeps query results, in seconds. 0 is off. Changing it drops what was kept. */
+  async setCacheTtl(id: string, raw: unknown) {
+    const parsed = cacheTtlInputSchema.safeParse(raw);
+    if (!parsed.success) throw new BadRequestException('Keep time must be a whole number of seconds, up to one day');
+    if (!(await this.prisma.datasource.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException(`Datasource ${id} not found`);
+    const ds = await this.prisma.datasource.update({ where: { id }, data: { cacheTtlSeconds: parsed.data.ttlSeconds } });
+    await this.invalidate(id);
+    return this.publicView(ds);
   }
 
   /** Super Admin and anyone who manages data sources may use every source; others only the ones granted to their role. */
@@ -110,17 +147,21 @@ export class DatasourcesService {
     const role = await this.prisma.role.findUnique({ where: { id: String(input.roleId ?? '') } });
     if (!role) throw new BadRequestException('Choose a role');
     if (role.key === SUPER_ADMIN) throw new BadRequestException('Super Admin always sees every row');
-    return this.prisma.rowRule.upsert({
+    const rule = await this.prisma.rowRule.upsert({
       where: { datasourceId_roleId_column: { datasourceId: id, roleId: role.id, column } },
       update: { attribute },
       create: { datasourceId: id, roleId: role.id, column, attribute },
     });
+    // Keys already include the row filters; dropping entries as well keeps a rule change simple to reason about.
+    await this.invalidate(id);
+    return rule;
   }
 
   async removeRule(ruleId: string) {
-    await this.prisma.rowRule.delete({ where: { id: ruleId } }).catch(() => {
+    const rule = await this.prisma.rowRule.delete({ where: { id: ruleId } }).catch(() => {
       throw new NotFoundException('Rule not found');
     });
+    await this.invalidate(rule.datasourceId);
     return { removed: ruleId };
   }
 
@@ -197,7 +238,7 @@ export class DatasourcesService {
   private async ingest(id: string, type: UploadType, file: string) {
     if (type === 'sqlite') await this.sqlite.storeUpload(id, file);
     else await this.tableStore.replaceAll(id, file);
-    // Nothing caches query results yet. When a cache arrives, it must be cleared for this source here.
+    await this.invalidate(id);
   }
 
   /** `file` is the path of a file the caller has already saved. If the first import fails, no data source is left behind. */
@@ -241,6 +282,7 @@ export class DatasourcesService {
     await this.tableStore.dropAll(id); // the cascade removes the rows of data_tables, not the tables themselves
     await this.sqlite.removeUpload(id);
     await this.prisma.datasource.delete({ where: { id } });
+    await this.invalidate(id);
     return { removed: id };
   }
 
@@ -274,7 +316,7 @@ export class DatasourcesService {
     });
   }
 
-  async data(id: string, spec: QuerySpec, ctx: SecurityContext) {
+  async data(id: string, spec: QuerySpec, ctx: SecurityContext, opts?: RunOptions) {
     assertSpecShape(spec);
     const ds = await this.load(id);
     const connector = this.registry.get(ds.type);
@@ -285,10 +327,11 @@ export class DatasourcesService {
       const missing = rules.find((r) => !table?.columns.some((c) => c.name === r.column));
       if (missing) throw new ForbiddenException('This table is not available to you');
     }
-    return connector.query(ds, spec, { ...ctx, rowFilters: [...ctx.rowFilters, ...rules.map((r) => r.filter)] });
+    const effective: SecurityContext = { ...ctx, rowFilters: [...ctx.rowFilters, ...rules.map((r) => r.filter)] };
+    return this.execute(ds, 'builder', { spec }, effective, opts, () => connector.query(ds, spec, effective));
   }
 
-  async query(id: string, sql: string, values: unknown[], ctx: SecurityContext) {
+  async query(id: string, sql: string, values: unknown[], ctx: SecurityContext, opts?: RunOptions) {
     // Raw SQL cannot be filtered, so refuse it rather than skip the filters.
     if (ctx.rowFilters.length || (await this.rowRulesFor(id, ctx)).length) {
       throw new ForbiddenException('Raw SQL is not available with row filters');
@@ -298,17 +341,19 @@ export class DatasourcesService {
     if (!connector.runSql) {
       throw new BadRequestException('SQL is not available for spreadsheet sources');
     }
-    return connector.runSql(ds, sql, values, ctx);
+    const runSql = connector.runSql.bind(connector);
+    return this.execute(ds, 'sql', { sql, values }, ctx, opts, () => runSql(ds, sql, values, ctx));
   }
 
   /** PromQL on a Prometheus-compatible source. Like raw SQL it cannot be narrowed by row rules, so they refuse it. */
-  async promql(id: string, expr: string, options: unknown, run: PromRunOptions, ctx: SecurityContext) {
+  async promql(id: string, expr: string, options: unknown, run: PromRunOptions, ctx: SecurityContext, opts?: RunOptions) {
     if (ctx.rowFilters.length || (await this.rowRulesFor(id, ctx)).length) {
       throw new ForbiddenException('PromQL is not available with row filters');
     }
     const ds = await this.load(id);
     if (ds.type !== 'prometheus') throw new BadRequestException('PromQL needs a Prometheus data source');
-    return runPromql(ds, assertPromExpr(expr), options, run);
+    const checked = assertPromExpr(expr);
+    return this.execute(ds, 'promql', { expr: checked, options, run }, ctx, opts, () => runPromql(ds, checked, options, run));
   }
 
   async promLookup(id: string, kind: string, metric?: string, label?: string) {

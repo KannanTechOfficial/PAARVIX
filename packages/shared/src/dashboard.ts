@@ -97,6 +97,8 @@ export interface DashboardPanel {
   role?: PanelRole;
   /** Section id. Present from schema version 2. */
   section?: string;
+  /** Always ask the source, even when it keeps results in the query cache. */
+  noCache?: boolean;
   x: number;
   y: number;
   w: number;

@@ -12,12 +12,15 @@ import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SourceFormComponent } from './source-form.component';
 import { SourcePreviewComponent } from './source-preview.component';
+import { CACHE_TTL_CHOICES } from '@paarvix/shared';
 import { ACCEPT, fileProblem, sendForm, serverMessage, type UploadKind } from './upload.util';
 
 interface DatasourceItem {
   id: string;
   name: string;
   type: string;
+  /** Seconds query results are kept in the cache; 0 is off. */
+  cacheTtlSeconds?: number;
   config: { host?: string; database?: string; lastSyncAt?: string; lastSyncError?: string; syncMinutes?: number; mode?: string; path?: string; url?: string };
 }
 
@@ -78,6 +81,16 @@ interface RowNote {
               }
             }
 
+            <p class="pvx-meta pvx-cache">
+              <label [for]="'cache-' + ds.id">{{ 'datasources.cache.label' | translate }}</label>
+              <select [id]="'cache-' + ds.id" [attr.aria-describedby]="'cache-help-' + ds.id" [disabled]="busyId() === ds.id" (change)="setCache(ds.id, $event)">
+                @for (s of ttlChoices; track s) {
+                  <option [value]="s" [selected]="s === (ds.cacheTtlSeconds ?? 0)">{{ 'datasources.cache.ttl.' + s | translate }}</option>
+                }
+              </select>
+              <small [id]="'cache-help-' + ds.id">{{ 'datasources.cache.help' | translate }}</small>
+            </p>
+
             @if (notes()[ds.id]; as note) {
               <p [class.pvx-error]="note.error" role="status">{{ note.text }}</p>
             }
@@ -115,6 +128,9 @@ interface RowNote {
       background: color-mix(in srgb, var(--pvx-primary) 12%, transparent); color: var(--pvx-link); }
     .pvx-meta { color: var(--pvx-text-muted); font-size: 0.875rem; }
     .pvx-error { color: var(--pvx-danger); overflow-wrap: anywhere; }
+    .pvx-cache { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 0; }
+    .pvx-cache select { min-height: 32px; padding: 0 8px; border: 1px solid var(--pvx-border-strong); border-radius: var(--pvx-radius);
+      background: var(--pvx-bg-raised); color: var(--pvx-text); font: 13px var(--pvx-font-ui); }
     progress { width: 100%; }
   `],
 })
@@ -131,6 +147,8 @@ export class DatasourcesComponent implements OnInit {
   readonly progressId = signal<string | null>(null);
   readonly progress = signal(0);
   readonly loadError = signal('');
+  /** Keep-time choices, in seconds. Values outside the list can still be set through the API. */
+  readonly ttlChoices = CACHE_TTL_CHOICES;
   private replaceTarget: string | null = null;
   private replaceKind: UploadKind = 'excel';
   private readonly replaceInput = viewChild.required<ElementRef<HTMLInputElement>>('replaceInput');
@@ -168,6 +186,23 @@ export class DatasourcesComponent implements OnInit {
         this.busyId.set(null);
         this.note(id, serverMessage(err) ?? this.i18n.instant('datasources.errSync'), true);
         this.load(); // the server records lastSyncError
+      },
+    });
+  }
+
+  setCache(id: string, ev: Event) {
+    const ttlSeconds = Number((ev.target as HTMLSelectElement).value);
+    this.busyId.set(id);
+    this.http.put(`/api/datasources/${id}/cache`, { ttlSeconds }).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.note(id, this.i18n.instant(ttlSeconds ? 'datasources.cache.saved' : 'datasources.cache.savedOff'), false);
+        this.load();
+      },
+      error: (err) => {
+        this.busyId.set(null);
+        this.note(id, serverMessage(err) ?? this.i18n.instant('datasources.errSave'), true);
+        this.load(); // puts the menu back to the stored value
       },
     });
   }

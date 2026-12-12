@@ -193,6 +193,8 @@
 
 @if (result()?.offline) {
   <p class="offline" role="status">{{ 'dashboards.offline' | translate: { time: updated() } }}</p>
+} @else if (result()?.fromCache) {
+  <p class="cached">{{ 'dashboards.fromCache' | translate: { time: updated() } }}</p>
 }
 
 @if (linkMenu(); as links) {

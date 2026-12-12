@@ -29,6 +29,7 @@ This file lists the licenses of third-party dependencies used by Paarvix.
 |---|---|---|
 | mysql2 | MIT | MySQL and MariaDB connector |
 | exceljs | MIT | Reading .xlsx files for Excel and Google Sheets sources (its dependency tree is MIT, ISC, BSD, Apache-2.0 and public domain) |
+| prom-client | Apache-2.0 | Prometheus metrics at /api/metrics (its dependency tdigest and bintrees are MIT, @opentelemetry/api is Apache-2.0) |
 
 ---
 

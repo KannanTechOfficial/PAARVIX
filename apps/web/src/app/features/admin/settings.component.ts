@@ -12,6 +12,7 @@ import { AdminApiService, type AppSettings, type OrgSettings, type ThemeTokens, 
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { EmbedsService } from '../../core/services/embeds.service';
+import type { QueryCacheStats } from '@paarvix/shared';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -125,6 +126,24 @@ function contrastWithWhite(hex: string): number {
             <div class="row-actions"><button class="pvx-btn primary" type="submit" [disabled]="busy()">{{ 'common.save' | translate }}</button></div>
           }
         </form>
+        @if (canOrg()) {
+          <section class="pvx-panel section" aria-labelledby="cache-h">
+            <h2 id="cache-h">{{ 'admin.settings.cache.title' | translate }}</h2>
+            <p class="hint">{{ 'admin.settings.cache.hint' | translate }}</p>
+            @if (cache(); as c) {
+              <p class="pvx-num" role="status">
+                @if (c.enabled) {
+                  {{ 'admin.settings.cache.usage' | translate: { entries: c.entries, used: mb(c.bytes), max: mb(c.maxBytes) } }}
+                } @else {
+                  {{ 'admin.settings.cache.disabled' | translate }}
+                }
+              </p>
+            }
+            <div class="row-actions">
+              <button class="pvx-btn" type="button" (click)="clearCache()" [disabled]="busy()">{{ 'admin.settings.cache.clear' | translate }}</button>
+            </div>
+          </section>
+        }
       } @else if (!error()) {
         <p class="pvx-empty">{{ 'common.loading' | translate }}</p>
       }
@@ -184,10 +203,39 @@ export class AdminSettingsComponent implements OnInit {
   embedText = '';
   private readonly embeds = inject(EmbedsService);
 
+  readonly cache = signal<QueryCacheStats | null>(null);
+
   ngOnInit() {
     this.api.settings().subscribe({
       next: (s) => this.take(s),
       error: (e) => this.error.set(errorText(e)),
+    });
+    if (this.canOrg()) this.loadCache();
+  }
+
+  private loadCache() {
+    this.api.cacheStats().subscribe({ next: (c) => this.cache.set(c), error: () => this.cache.set(null) });
+  }
+
+  /** Bytes as megabytes with one decimal, for the cache line. */
+  mb(bytes: number): string {
+    return (bytes / (1024 * 1024)).toFixed(1);
+  }
+
+  clearCache() {
+    this.busy.set(true);
+    this.api.clearCache().subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.error.set('');
+        this.notice.set(this.t.instant('admin.settings.cache.cleared', { count: r.cleared }));
+        this.loadCache();
+      },
+      error: (e: unknown) => {
+        this.busy.set(false);
+        this.notice.set('');
+        this.error.set(errorText(e));
+      },
     });
   }
 

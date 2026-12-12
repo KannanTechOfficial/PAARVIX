@@ -13,6 +13,7 @@ import {
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { loadOptionalModules } from './extensions/optional-modules';
+import { MetricsService } from './metrics/metrics.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -29,6 +30,14 @@ async function bootstrap() {
 
   // Global prefix
   app.setGlobalPrefix('api');
+
+  // Request counts and timings for /api/metrics, labelled by route template (never the raw address).
+  const metrics = app.get(MetricsService);
+  app.getHttpAdapter().getInstance().addHook('onResponse', (request, reply, done) => {
+    const route = request.routeOptions?.url ?? '<unmatched>';
+    if (route !== '/api/metrics') metrics.recordHttp(request.method, route, reply.statusCode, reply.elapsedTime / 1000);
+    done();
+  });
 
   // Validation
   app.useGlobalPipes(

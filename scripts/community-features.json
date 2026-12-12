@@ -17,6 +17,8 @@
     "alerts.pending",
     "dashboards.io",
     "dashboards.organize",
-    "dashboards.playlists"
+    "dashboards.playlists",
+    "queries.cache",
+    "monitoring.self"
   ]
 }

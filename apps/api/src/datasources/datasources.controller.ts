@@ -163,6 +163,13 @@ export class DatasourcesController {
     return withUpload(req, false, (path) => this.datasourcesService.replaceUpload(id, path), target.type);
   }
 
+  /** How long this source keeps query results: { ttlSeconds }, 0 for off. */
+  @Put(':id/cache')
+  @RequirePermissions('datasources:write')
+  setCache(@Param('id') id: string, @Body() body: unknown) {
+    return this.datasourcesService.setCacheTtl(id, body);
+  }
+
   @Post(':id/sync')
   @RequirePermissions('datasources:write')
   async sync(@Param('id') id: string) {

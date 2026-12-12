@@ -48,6 +48,8 @@ export const FEATURES = {
   'alerts.pending': { edition: 'community', label: 'Alerts that fire only after a condition holds for N minutes', built: true },
   'dashboards.io': { edition: 'community', label: 'Dashboards as code: export and import dashboards as JSON, one or all at once', built: true },
   'dashboards.playlists': { edition: 'community', label: 'Playlists and TV/kiosk mode: rotate dashboards full screen, by dashboard, tag or folder', built: true },
+  'queries.cache': { edition: 'community', label: 'Query result cache: per-source keep time, per-panel opt-out, safe with row rules', built: true },
+  'monitoring.self': { edition: 'community', label: 'Paarvix monitors itself: Prometheus /metrics, health and readiness checks', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

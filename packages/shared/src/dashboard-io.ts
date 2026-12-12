@@ -49,6 +49,7 @@ const panelSchema = z.object({
   viz: z.looseObject({ type: z.enum(PANEL_VIZ_TYPES as [string, ...string[]]) }),
   role: z.enum(PANEL_ROLES as [string, ...string[]]).optional(),
   section: z.string().max(64).optional(),
+  noCache: z.boolean().optional(),
   x: z.int().min(0).max(100),
   y: z.int().min(0).max(10_000),
   w: z.int().min(1).max(100),

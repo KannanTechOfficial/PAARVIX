@@ -5,12 +5,29 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Liveness: the process is up and answering. No database call, so a slow database never gets the process restarted. */
+  @Get('live')
+  live() {
+    return { status: 'ok' };
+  }
+
+  /** Readiness: the database answers, so requests can be served. 503 otherwise, so a load balancer waits. */
+  @Get('ready')
+  async ready() {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+    } catch {
+      throw new ServiceUnavailableException({ status: 'not_ready', services: { database: 'error' } });
+    }
+    return { status: 'ready', services: { database: 'ok' } };
+  }
 
   @Get()
   async check() {

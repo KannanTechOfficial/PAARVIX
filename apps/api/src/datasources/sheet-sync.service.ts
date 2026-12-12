@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { BadRequestException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { downloadSheet } from './connectors/gsheet.client';
 import { TableStore } from './import/table-store';
 import { decryptSecret } from './secret.util';
+import { QueryCacheService } from '../cache/query-cache.service';
 
 const TICK_MS = 60_000;
 
@@ -30,6 +31,7 @@ export class SheetSyncService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly store: TableStore,
+    @Optional() private readonly cache?: QueryCacheService,
   ) {}
 
   onModuleInit() {
@@ -76,6 +78,7 @@ export class SheetSyncService implements OnModuleInit, OnModuleDestroy {
       const path = join(dir, `${randomUUID()}.xlsx`);
       await downloadSheet(String(config.spreadsheetId), serviceAccount, path);
       await this.store.replaceAll(id, path);
+      await this.cache?.invalidateSource(id);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

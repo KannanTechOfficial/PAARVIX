@@ -204,6 +204,8 @@ model Datasource {
   type        String
   config      Json     @default("{}")
   isActive    Boolean  @default(true) @map("is_active")
+  /// Seconds a query result is kept in the query cache. 0 means off: every run asks the source.
+  cacheTtlSeconds Int  @default(0) @map("cache_ttl_seconds")
   createdBy   String   @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")

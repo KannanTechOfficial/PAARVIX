@@ -104,7 +104,7 @@ function show(v: unknown): string {
       </div>
 
       @if (result() && !editing()) {
-        <footer class="muted small pvx-num">{{ 'dashboards.updated' | translate: { time: ranAt() } }}</footer>
+        <footer class="muted small pvx-num">{{ (result()?.fromCache ? 'dashboards.fromCache' : 'dashboards.updated') | translate: { time: ranAt() } }}</footer>
       }
     </article>
   `,
