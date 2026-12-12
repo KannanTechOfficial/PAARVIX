@@ -24,6 +24,7 @@
     "datasources.demo",
     "queries.cache",
     "monitoring.self",
-    "api.tokens"
+    "api.tokens",
+    "teams.permissions"
   ]
 }

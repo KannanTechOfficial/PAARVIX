@@ -7,7 +7,8 @@
 
 import type { QueryCacheStats } from '@paarvix/shared';
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import type { TeamMemberView, TeamView } from '@paarvix/shared';
 
 /** One feature, its edition, and whether this install may use it. */
 export interface FeatureRow { id: string; label: string; edition: 'community' | 'pro' | 'enterprise'; built: boolean; enabled: boolean }
@@ -58,8 +59,12 @@ export interface PermissionCatalog {
 
 export interface AccessMatrix {
   roles: { id: string; key: string; name: string; isSystem: boolean; alwaysAllowed: boolean; canQuery: boolean }[];
-  sources: { id: string; name: string; type: string; roleIds: string[] }[];
+  teams?: { id: string; name: string }[];
+  sources: { id: string; name: string; type: string; roleIds: string[]; teamIds?: string[] }[];
 }
+
+export interface TeamDetail extends TeamView { members: TeamMemberView[] }
+export interface PersonRef { id: string; name: string; email: string }
 
 export interface RowRule {
   id: string;
@@ -136,7 +141,22 @@ export class AdminApiService {
   deleteRole(id: string) { return this.http.delete(`/api/roles/${encodeURIComponent(id)}`); }
 
   access() { return this.http.get<AccessMatrix>('/api/datasources/access'); }
-  setAccess(id: string, roleIds: string[]) { return this.http.put(`/api/datasources/${encodeURIComponent(id)}/access`, { roleIds }); }
+  setAccess(id: string, roleIds: string[], teamIds?: string[]) {
+    return this.http.put(`/api/datasources/${encodeURIComponent(id)}/access`, { roleIds, ...(teamIds ? { teamIds } : {}) });
+  }
+
+  teams() { return this.http.get<TeamView[]>('/api/teams'); }
+  team(id: string) { return this.http.get<TeamDetail>(`/api/teams/${encodeURIComponent(id)}`); }
+  createTeam(body: { name: string; email?: string | null }) { return this.http.post<TeamView>('/api/teams', body); }
+  updateTeam(id: string, body: { name?: string; email?: string | null }) { return this.http.patch<TeamView>(`/api/teams/${encodeURIComponent(id)}`, body); }
+  deleteTeam(id: string) { return this.http.delete(`/api/teams/${encodeURIComponent(id)}`); }
+  addMember(id: string, userId: string, isAdmin = false) { return this.http.post<TeamDetail>(`/api/teams/${encodeURIComponent(id)}/members`, { userId, isAdmin }); }
+  setMemberAdmin(id: string, userId: string, isAdmin: boolean) {
+    return this.http.patch<TeamDetail>(`/api/teams/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { isAdmin });
+  }
+  removeMember(id: string, userId: string) { return this.http.delete<TeamDetail>(`/api/teams/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`); }
+  /** Active people matching the search, for pickers. */
+  people(q: string) { return this.http.get<PersonRef[]>('/api/teams/people', { params: new HttpParams().set('q', q) }); }
 
   rules() { return this.http.get<RowRule[]>('/api/datasources/rules'); }
   addRule(datasourceId: string, body: { roleId: string; column: string; attribute: string }) {

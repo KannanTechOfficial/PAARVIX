@@ -32,6 +32,7 @@ import { MetricsModule } from './metrics/metrics.module';
 import { QueryCacheModule } from './cache/query-cache.module';
 import { ApiTokensCoreModule } from './api-tokens/api-tokens.module';
 import { PublicApiModule } from './api-tokens/public-api.module';
+import { TeamsModule } from './teams/teams.module';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { PublicApiModule } from './api-tokens/public-api.module';
     PlaylistsModule,
     SnapshotsModule,
     PublicApiModule,
+    TeamsModule,
   ],
 })
 export class AppModule {

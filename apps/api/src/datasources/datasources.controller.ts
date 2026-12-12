@@ -139,9 +139,9 @@ export class DatasourcesController {
 
   @Put(':id/access')
   @RequirePermissions('datasources:access')
-  setAccess(@Param('id') id: string, @Body() body: { roleIds: string[] }) {
+  setAccess(@Param('id') id: string, @Body() body: { roleIds: string[]; teamIds?: string[] }) {
     this.features.assertEnabled('datasources.access');
-    return this.datasourcesService.setAccess(id, body?.roleIds);
+    return this.datasourcesService.setAccess(id, body?.roleIds, body?.teamIds);
   }
 
   @Post()

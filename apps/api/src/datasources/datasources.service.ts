@@ -9,6 +9,8 @@ import { SUPER_ADMIN, cacheTtlInputSchema } from '@paarvix/shared';
 import { type AuthUser, can } from '../access/auth-user';
 import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { Filter, QueryResult, QuerySpec, SecurityContext } from '@paarvix/shared';
+import { parseBody } from '../access/validate';
+import { teamIdsSchema } from '@paarvix/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConnectorRegistry } from './connectors/connector-registry';
 import type { LoadedDatasource, QueryRunOptions } from './connectors/connector';
@@ -107,27 +109,30 @@ export class DatasourcesService {
     return this.publicView(ds);
   }
 
-  /** Super Admin and anyone who manages data sources may use every source; others only the ones granted to their role. */
+  /** Super Admin and anyone who manages data sources may use every source; others only the ones granted to their role or a team of theirs. */
   private managesAll(user: AuthUser): boolean {
     return can(user, 'datasources:write');
   }
 
   async findAll(user: AuthUser) {
     const list = await this.prisma.datasource.findMany({
-      where: this.managesAll(user) ? {} : { access: { some: { roleId: user.roleId } } },
+      where: this.managesAll(user) ? {} : { OR: [{ access: { some: { roleId: user.roleId } } }, { teamAccess: { some: { teamId: { in: user.teamIds ?? [] } } } }] },
       include: { creator: { select: { id: true, name: true, email: true } } },
       orderBy: { createdAt: 'desc' },
     });
     return list.map((ds) => this.publicView(ds));
   }
 
-  /** Throws unless the user's role may query this source. Answers "not found", so ids are not confirmed. */
+  /** Throws unless the user's role, or a team they are in, may query this source. Answers "not found", so ids are not confirmed. */
   async assertCanUse(id: string, user: AuthUser) {
     if (this.managesAll(user)) return;
     const grant = await this.prisma.datasourceAccess.findUnique({
       where: { datasourceId_roleId: { datasourceId: id, roleId: user.roleId } },
     });
-    if (!grant) throw new NotFoundException(`Datasource ${id} not found`);
+    if (grant) return;
+    const teams = user.teamIds ?? [];
+    const teamGrant = teams.length ? await this.prisma.datasourceTeamAccess.count({ where: { datasourceId: id, teamId: { in: teams } } }) : 0;
+    if (!teamGrant) throw new NotFoundException(`Datasource ${id} not found`);
   }
 
   // ---------- row rules ----------
@@ -165,14 +170,15 @@ export class DatasourcesService {
     return { removed: ruleId };
   }
 
-  /** Every source with the roles allowed to query it. */
+  /** Every source with the roles and teams allowed to query it. */
   async accessMatrix() {
-    const [sources, roles] = await Promise.all([
+    const [sources, roles, teams] = await Promise.all([
       this.prisma.datasource.findMany({
-        select: { id: true, name: true, type: true, access: { select: { roleId: true } } },
+        select: { id: true, name: true, type: true, access: { select: { roleId: true } }, teamAccess: { select: { teamId: true } } },
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.role.findMany({ select: { id: true, key: true, name: true, permissions: true, isSystem: true }, orderBy: [{ isSystem: 'desc' }, { createdAt: 'asc' }] }),
+      this.prisma.team.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
     return {
       roles: roles.map((r) => ({
@@ -183,11 +189,14 @@ export class DatasourcesService {
         alwaysAllowed: r.key === SUPER_ADMIN || r.permissions.includes('datasources:write'),
         canQuery: r.key === SUPER_ADMIN || r.permissions.includes('datasources:query'),
       })),
-      sources: sources.map((s) => ({ id: s.id, name: s.name, type: s.type, roleIds: s.access.map((a) => a.roleId) })),
+      // A team member also needs a role with datasources:query to run queries; the team only opens the source.
+      teams,
+      sources: sources.map((s) => ({ id: s.id, name: s.name, type: s.type, roleIds: s.access.map((a) => a.roleId), teamIds: s.teamAccess.map((t) => t.teamId) })),
     };
   }
 
-  async setAccess(id: string, roleIds: unknown) {
+  /** Replaces the roles allowed to query a source, and the teams when teamIds is given. */
+  async setAccess(id: string, roleIds: unknown, teamIds?: unknown) {
     if (!Array.isArray(roleIds) || roleIds.some((r) => typeof r !== 'string')) {
       throw new BadRequestException('roleIds must be a list');
     }
@@ -195,11 +204,19 @@ export class DatasourcesService {
     const ids = [...new Set(roleIds as string[])];
     const found = await this.prisma.role.count({ where: { id: { in: ids } } });
     if (found !== ids.length) throw new BadRequestException('Unknown role');
+    const teams = teamIds === undefined ? null : [...new Set(parseBody(teamIdsSchema, teamIds))];
+    if (teams && (await this.prisma.team.count({ where: { id: { in: teams } } })) !== teams.length) throw new BadRequestException('Unknown team');
     await this.prisma.$transaction([
       this.prisma.datasourceAccess.deleteMany({ where: { datasourceId: id } }),
       this.prisma.datasourceAccess.createMany({ data: ids.map((roleId) => ({ datasourceId: id, roleId })) }),
+      ...(teams
+        ? [
+            this.prisma.datasourceTeamAccess.deleteMany({ where: { datasourceId: id } }),
+            this.prisma.datasourceTeamAccess.createMany({ data: teams.map((teamId) => ({ datasourceId: id, teamId })) }),
+          ]
+        : []),
     ]);
-    return { id, roleIds: ids };
+    return { id, roleIds: ids, ...(teams ? { teamIds: teams } : {}) };
   }
 
   async create(data: { name: string; type: string; config: unknown; createdBy: string }) {

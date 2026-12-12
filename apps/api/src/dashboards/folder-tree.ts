@@ -7,6 +7,8 @@
 
 /** Plain folder-tree rules, kept free of the database so they are easy to test. */
 
+import { type FolderGrant, type FolderLevel, type GrantSubject, levelFromGrants, maxLevel } from '@paarvix/shared';
+
 export const MAX_FOLDER_DEPTH = 5;
 export const MAX_TAGS = 10;
 export const MAX_TAG_LENGTH = 30;
@@ -16,6 +18,8 @@ export interface TreeFolder {
   parentId: string | null;
   /** Role ids that may view everything in this folder. */
   roleIds: string[];
+  /** View, edit and admin grants for roles, teams and people (besides the role view grants above). */
+  grants?: FolderGrant[];
 }
 
 export type FolderMap = Map<string, TreeFolder>;
@@ -80,6 +84,21 @@ export function moveProblem(id: string | null, newParentId: string | null, map: 
 /** True when the role is on this folder or any folder above it. */
 export function folderGrants(folderId: string | null | undefined, roleId: string, map: FolderMap): boolean {
   return chain(folderId, map).some((f) => f.roleIds.includes(roleId));
+}
+
+/** Every grant on one folder, the role view grants included. */
+export function grantsOf(f: TreeFolder): FolderGrant[] {
+  return [...f.roleIds.map((id): FolderGrant => ({ kind: 'role', id, level: 'view' })), ...(f.grants ?? [])];
+}
+
+/**
+ * The level a person gets on a folder from grants on it or any folder above it. The highest wins,
+ * so a sub-folder can add access but never take away what a folder above gives.
+ */
+export function folderLevel(folderId: string | null | undefined, who: GrantSubject, map: FolderMap): FolderLevel | null {
+  let best: FolderLevel | null = null;
+  for (const f of chain(folderId, map)) best = maxLevel(best, levelFromGrants(grantsOf(f), who));
+  return best;
 }
 
 /** Tags are trimmed, lower-cased, without a leading #, unique, and limited in number and length. */

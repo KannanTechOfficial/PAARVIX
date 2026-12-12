@@ -27,7 +27,8 @@
     "uptime": "Website checks",
     "playlists": "Playlists",
     "snapshots": "Snapshots",
-    "serviceAccounts": "Service accounts"
+    "serviceAccounts": "Service accounts",
+    "teams": "Teams"
   },
   "auth": {
     "login": "Login",
@@ -386,7 +387,9 @@
       "theme:write": "Change the theme",
       "plugins:read": "See installed connectors and plugins",
       "queries:write": "Save and share queries",
-      "alerts:write": "Create email alerts on saved queries"
+      "alerts:write": "Create email alerts on saved queries",
+      "teams:read": "See every team and its members",
+      "teams:write": "Create, rename and delete teams, and manage any team's members"
     },
     "access": {
       "title": "Data access",
@@ -400,7 +403,9 @@
       "noQuery": "No queries",
       "allow": "Allow {{role}} to use {{source}}",
       "legend": "\"Always\" roles manage data sources. Roles marked \"No queries\" only see data through dashboards. Changes save straight away.",
-      "saved": "Access for {{source}} was saved."
+      "saved": "Access for {{source}} was saved.",
+      "teamColumn": "Team: {{team}}",
+      "allowTeam": "Let team {{team}} use {{source}}"
     },
     "plugins": {
       "title": "Plugins",
@@ -925,7 +930,8 @@
     "newPlaylist": "New playlist",
     "takeSnapshot": "Take a snapshot of this dashboard",
     "apiTokens": "Make an API token",
-    "apiDocs": "Open the API documentation"
+    "apiDocs": "Open the API documentation",
+    "newTeam": "New team"
   },
   "filters": {
     "title": "Filters",
@@ -1559,5 +1565,65 @@
     "enabled": "{{name}} is enabled.",
     "disabledNotice": "{{name}} is disabled. Its tokens stop working until it is enabled again.",
     "removed": "{{name}} removed."
+  },
+  "teams": {
+    "title": "Teams",
+    "subtitle": "Group people into teams, then give a team access to folders, dashboards and data sources. Team admins add and remove their own team's members.",
+    "new": "New team",
+    "name": "Team name",
+    "email": "Team email (optional)",
+    "emailHint": "Shown to the team's members and admins.",
+    "create": "Create team",
+    "members": "Members",
+    "you": "You",
+    "role": {
+      "admin": "Team admin",
+      "member": "Member"
+    },
+    "manage": "Manage",
+    "view": "Open",
+    "delete": "Delete",
+    "none": "No teams yet.",
+    "membersOf": "Members of {{team}}",
+    "person": "Person",
+    "teamAdmin": "Team admin",
+    "added": "Added",
+    "inactive": "Inactive",
+    "makeAdmin": "Make {{name}} a team admin",
+    "removeMember": "Remove",
+    "noMembers": "No one is in this team yet.",
+    "findPerson": "Find a person",
+    "findHint": "Name or email",
+    "search": "Search",
+    "results": "People found",
+    "already": "Already in team",
+    "add": "Add",
+    "noPeople": "No one matches.",
+    "created": "Team {{name}} created.",
+    "saved": "Team {{name}} saved.",
+    "confirmDelete": "Delete the team {{name}}? Its members keep their accounts, but lose every access given to the team.",
+    "deleted": "Team {{name}} deleted.",
+    "memberAdded": "{{name}} added to {{team}}.",
+    "confirmRemoveMember": "Remove {{name}} from {{team}}?",
+    "memberRemoved": "{{name}} removed from {{team}}.",
+    "viewTeams": "Teams that may view:",
+    "levelsHint": "View opens the dashboards inside. Edit also adds, changes and deletes dashboards and sub-folders. Admin also renames, moves, deletes the folder and changes this list. Sub-folders inherit; the highest level wins.",
+    "kind": {
+      "role": "Role",
+      "team": "Team",
+      "user": "Person"
+    },
+    "levelFor": "Level for {{name}}",
+    "level": {
+      "view": "View",
+      "edit": "Edit",
+      "admin": "Admin"
+    },
+    "removeGrant": "Remove",
+    "noGrants": "No one is listed. Only people who manage dashboards can open this folder, unless a folder above gives access.",
+    "grantKind": "Give access to",
+    "grantWho": "Who",
+    "grantLevel": "Level",
+    "addGrant": "Add to list"
   }
 }
