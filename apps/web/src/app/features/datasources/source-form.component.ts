@@ -11,9 +11,9 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ACCEPT, fileProblem, sendForm, serverMessage, type UploadKind } from './upload.util';
 
-type Kind = 'excel' | 'csv' | 'gsheet' | 'mysql' | 'postgres' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime';
+type Kind = 'excel' | 'csv' | 'gsheet' | 'mysql' | 'postgres' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime' | 'clickhouse' | 'influxdb';
 
-const KINDS: Kind[] = ['excel', 'csv', 'gsheet', 'mysql', 'postgres', 'sqlite', 'rest', 'json', 'prometheus', 'uptime'];
+const KINDS: Kind[] = ['excel', 'csv', 'gsheet', 'mysql', 'postgres', 'sqlite', 'rest', 'json', 'prometheus', 'clickhouse', 'influxdb', 'uptime'];
 const REQUIRED: Record<Kind, string[]> = {
   excel: ['name'],
   csv: ['name'],
@@ -25,6 +25,8 @@ const REQUIRED: Record<Kind, string[]> = {
   json: ['name', 'data'],
   prometheus: ['name', 'url'],
   uptime: ['name'],
+  clickhouse: ['name', 'url'],
+  influxdb: ['name', 'url', 'database'],
 };
 // The server refuses anything under 15 minutes; 0 means "do not refresh by itself".
 const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
@@ -190,6 +192,51 @@ function parseHeaders(text: string): Record<string, string> | null {
             <p class="hint">{{ 'datasources.authSecretHint' | translate }}</p>
           }
         }
+        @case ('clickhouse') {
+          <p class="hint">{{ 'datasources.chHint' | translate }}</p>
+          <label>{{ 'datasources.promUrl' | translate }}
+            <input formControlName="url" type="url" autocomplete="off" spellcheck="false" placeholder="http://clickhouse:8123" [attr.aria-required]="true" /></label>
+          <p class="hint">{{ 'datasources.chLanHint' | translate }}</p>
+          <label>{{ 'datasources.chDatabase' | translate }}
+            <input formControlName="database" autocomplete="off" spellcheck="false" placeholder="default" /></label>
+          <label>{{ 'datasources.user' | translate }}
+            <input formControlName="user" autocomplete="off" placeholder="default" /></label>
+          <label>{{ 'datasources.password' | translate }}
+            <input formControlName="password" type="password" autocomplete="new-password" /></label>
+          <p class="hint">{{ 'datasources.readOnlyUser' | translate }}</p>
+        }
+        @case ('influxdb') {
+          <p class="hint">{{ 'datasources.influxHint' | translate }}</p>
+          <label>{{ 'datasources.promUrl' | translate }}
+            <input formControlName="url" type="url" autocomplete="off" spellcheck="false" [placeholder]="influxVersion() === '3' ? 'http://influxdb:8181' : 'http://influxdb:8086'" [attr.aria-required]="true" /></label>
+          <p class="hint">{{ 'datasources.influxLanHint' | translate }}</p>
+          <label>{{ 'datasources.influxVersion' | translate }}
+            <select formControlName="influxVersion">
+              @for (ver of influxVersions; track ver) { <option [value]="ver">{{ 'datasources.influxVersions.v' + ver | translate }}</option> }
+            </select></label>
+          <label>{{ (influxVersion() === '2' ? 'datasources.influxBucket' : 'datasources.database') | translate }}
+            <input formControlName="database" autocomplete="off" spellcheck="false" [attr.aria-required]="true" /></label>
+          @if (influxVersion() === '3') {
+            <label>{{ 'datasources.influxLanguage' | translate }}
+              <select formControlName="influxLanguage">
+                <option value="sql">SQL</option>
+                <option value="influxql">InfluxQL</option>
+              </select></label>
+          }
+          <label>{{ 'datasources.auth' | translate }}
+            <select formControlName="authType">
+              @for (a of influxAuthTypes; track a) { <option [value]="a">{{ 'datasources.authType.' + a | translate }}</option> }
+            </select></label>
+          @if (authType() === 'basic') {
+            <label>{{ 'datasources.authUser' | translate }}
+              <input formControlName="authUser" autocomplete="off" /></label>
+          }
+          @if (authType() === 'basic' || authType() === 'token') {
+            <label>{{ 'datasources.authSecret' | translate }}
+              <input formControlName="authSecret" type="password" autocomplete="new-password" /></label>
+            <p class="hint">{{ 'datasources.authSecretHint' | translate }}</p>
+          }
+        }
         @case ('uptime') {
           <p class="hint">{{ 'datasources.uptimeHint' | translate }}</p>
         }
@@ -287,6 +334,8 @@ export class SourceFormComponent implements OnInit {
   readonly authTypes = ['none', 'bearer', 'basic', 'apikey'] as const;
   readonly pageTypes = ['none', 'page', 'offset', 'cursor'] as const;
   readonly promAuthTypes = ['none', 'basic', 'bearer'] as const;
+  readonly influxAuthTypes = ['none', 'token', 'basic'] as const;
+  readonly influxVersions = ['1', '2', '3'] as const;
 
   readonly kind = signal<Kind>('excel');
   readonly busy = signal(false);
@@ -313,7 +362,7 @@ export class SourceFormComponent implements OnInit {
     headers: [''],
     body: [''],
     rowsPath: [''],
-    authType: ['none' as (typeof this.authTypes)[number]],
+    authType: ['none' as (typeof this.authTypes)[number] | 'token'],
     authUser: [''],
     authSecret: [''],
     keyName: ['X-API-Key'],
@@ -325,6 +374,8 @@ export class SourceFormComponent implements OnInit {
     maxPages: [10 as number | null],
     cursorPath: [''],
     data: [''],
+    influxVersion: ['2' as '1' | '2' | '3'],
+    influxLanguage: ['sql' as 'sql' | 'influxql'],
   });
 
   // Signals of the choices that show or hide fields, so the template reads no form state directly.
@@ -333,6 +384,7 @@ export class SourceFormComponent implements OnInit {
   readonly method = computed(() => this.values().method);
   readonly authType = computed(() => this.values().authType);
   readonly pageType = computed(() => this.values().pageType);
+  readonly influxVersion = computed(() => this.values().influxVersion);
 
   constructor() {
     this.form.valueChanges.subscribe(() => this.values.set(this.form.getRawValue()));
@@ -353,6 +405,8 @@ export class SourceFormComponent implements OnInit {
     this.form.controls.serviceAccount.reset();
     this.form.controls.authSecret.reset();
     if (k === 'mysql' || k === 'postgres') this.form.controls.port.setValue(k === 'mysql' ? 3306 : 5432);
+    if (k === 'influxdb') this.form.controls.authType.setValue('token');
+    else if (this.form.controls.authType.value === 'token') this.form.controls.authType.setValue('none');
     for (const [key, ctl] of Object.entries(this.form.controls)) {
       // Replace, not add: rules left from another source type must never block this one.
       ctl.setValidators(REQUIRED[k].includes(key) ? Validators.required : null);
@@ -389,6 +443,19 @@ export class SourceFormComponent implements OnInit {
         };
       case 'uptime':
         return {};
+      case 'clickhouse':
+        return { url: v.url.trim(), database: v.database.trim(), user: v.user.trim(), ...(v.password && { password: v.password }) };
+      case 'influxdb': {
+        const type = v.authType === 'token' || v.authType === 'basic' ? v.authType : 'none';
+        return {
+          url: v.url.trim(),
+          version: v.influxVersion,
+          database: v.database.trim(),
+          language: v.influxLanguage,
+          auth: { type, username: v.authUser },
+          ...(type !== 'none' && { authSecret: v.authSecret }),
+        };
+      }
       case 'rest': {
         const headers = parseHeaders(v.headers);
         if (!headers) return null;

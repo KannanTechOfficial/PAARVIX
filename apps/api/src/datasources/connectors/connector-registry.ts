@@ -13,6 +13,8 @@ import { PostgresConnector } from './postgres.connector';
 import { restConnector } from './rest.connector';
 import { SqliteConnector } from './sqlite.connector';
 import { prometheusConnector } from './prometheus.connector';
+import { clickhouseConnector } from './clickhouse.connector';
+import { influxdbConnector } from './influxdb.connector';
 import { UptimeConnector } from './uptime.connector';
 import { TableStore } from '../import/table-store';
 
@@ -22,7 +24,7 @@ export class ConnectorRegistry {
 
   constructor(postgres: PostgresConnector, mysql: MysqlConnector, sqlite: SqliteConnector, store: TableStore, uptime: UptimeConnector) {
     const imported = (['excel', 'gsheet', 'csv'] as const).map((t) => importedConnector(store, t));
-    for (const c of [postgres, mysql, sqlite, ...imported, restConnector('rest'), restConnector('json'), prometheusConnector, uptime]) {
+    for (const c of [postgres, mysql, sqlite, ...imported, restConnector('rest'), restConnector('json'), prometheusConnector, uptime, clickhouseConnector, influxdbConnector]) {
       this.connectors.set(c.type, c);
     }
   }

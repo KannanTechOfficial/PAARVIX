@@ -13,6 +13,12 @@ import type { TableSchema } from '@paarvix/shared';
 import { ThemeService } from '../../core/services/theme.service';
 import { type MonacoApi, type MonacoEditor, loadMonaco } from './monaco-loader';
 
+/** Functions and clauses each source adds to plain SQL. Suggestions only: the server checks every query. */
+const DIALECT_WORDS: Record<string, string[]> = {
+  clickhouse: ['toStartOfInterval', 'toStartOfHour', 'toStartOfDay', 'toDate', 'toDateTime', 'now()', 'today()', 'INTERVAL', 'countIf', 'sumIf', 'avgIf', 'uniq', 'uniqExact', 'quantile', 'argMax', 'FINAL', 'PREWHERE', 'ARRAY JOIN'],
+  influxdb: ['time', 'now()', 'GROUP BY time()', 'fill(null)', 'mean', 'median', 'last', 'first', 'derivative', 'non_negative_derivative', 'percentile', 'date_bin', 'date_bin_gapfill', 'SHOW MEASUREMENTS', 'SHOW TAG KEYS', 'SHOW FIELD KEYS', 'SHOW TAG VALUES WITH KEY ='],
+};
+
 /** Monaco SQL editor with autocomplete from the selected source's tables and columns. Ctrl+Enter runs. */
 @Component({
   selector: 'pvx-sql-editor',
@@ -41,6 +47,8 @@ import { type MonacoApi, type MonacoEditor, loadMonaco } from './monaco-loader';
 export class SqlEditorComponent implements AfterViewInit, OnDestroy {
   readonly value = input('');
   readonly schema = input<TableSchema[]>([]);
+  /** The source type, for its own functions in the suggestions (ClickHouse, InfluxDB). */
+  readonly dialect = input('');
   readonly changed = output<string>();
   readonly run = output<void>();
 
@@ -59,7 +67,7 @@ export class SqlEditorComponent implements AfterViewInit, OnDestroy {
       const v = this.value();
       if (this.editor && this.editor.getValue() !== v) this.editor.setValue(v);
     });
-    effect(() => this.registerCompletion(this.schema()));
+    effect(() => this.registerCompletion(this.schema(), this.dialect()));
   }
 
   async ngAfterViewInit() {
@@ -89,12 +97,12 @@ export class SqlEditorComponent implements AfterViewInit, OnDestroy {
     this.editor.addCommand(this.monaco.KeyMod.CtrlCmd | this.monaco.KeyCode.Enter, () => this.run.emit());
     this.resize = new ResizeObserver(() => this.editor?.layout());
     this.resize.observe(el);
-    this.registerCompletion(this.schema());
+    this.registerCompletion(this.schema(), this.dialect());
     this.ready.set(true);
   }
 
   /** Suggests the source's tables and columns, with the column type shown beside each. */
-  private registerCompletion(schema: TableSchema[]) {
+  private registerCompletion(schema: TableSchema[], dialect: string) {
     if (!this.monaco) return;
     this.completion?.dispose();
     const kinds = this.monaco.languages.CompletionItemKind;
@@ -108,6 +116,8 @@ export class SqlEditorComponent implements AfterViewInit, OnDestroy {
           ...schema.flatMap((t) => t.columns.map((c) => ({ label: c.name, kind: kinds['Field'], insertText: quote(c.name), detail: `${c.type} · ${t.name}`, range }))),
           ...['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'ORDER BY', 'LIMIT', 'COUNT(*)', 'SUM', 'AVG', 'MIN', 'MAX', 'AS', 'AND', 'OR', 'DESC', 'ASC', 'WITH', 'JOIN', 'LEFT JOIN', 'ON']
             .map((k) => ({ label: k, kind: kinds['Keyword'], insertText: k, range })),
+          ...(DIALECT_WORDS[dialect] ?? []).map((k) => ({ label: k, kind: kinds['Function'], insertText: k, detail: dialect, range })),
+          ...['{{range.from}}', '{{range.to}}'].map((k) => ({ label: k, kind: kinds['Variable'], insertText: k, detail: 'time range', range })),
         ];
         return { suggestions };
       },

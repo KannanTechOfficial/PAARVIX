@@ -135,7 +135,9 @@
       "rest": "REST API",
       "json": "JSON தரவு",
       "prometheus": "Prometheus",
-      "uptime": "இணையதள சோதனைகள்"
+      "uptime": "இணையதள சோதனைகள்",
+      "clickhouse": "ClickHouse",
+      "influxdb": "InfluxDB"
     },
     "excelFile": "Excel கோப்பு (.xlsx)",
     "excelHint": "50 MB வரையிலான .xlsx கோப்புகள் மட்டுமே ஏற்கப்படும்.",
@@ -202,7 +204,8 @@
       "none": "இல்லை",
       "bearer": "Bearer டோக்கன்",
       "basic": "பயனர் பெயர் மற்றும் கடவுச்சொல்",
-      "apikey": "API சாவி"
+      "apikey": "API சாவி",
+      "token": "API டோக்கன்"
     },
     "authUser": "பயனர் பெயர்",
     "authSecret": "டோக்கன், கடவுச்சொல் அல்லது சாவி",
@@ -231,7 +234,20 @@
     "promHint": "Prometheus, VictoriaMetrics, Thanos அல்லது Mimir. Paarvix படிக்க மட்டுமே செய்யும்: கேள்விகளை இயக்கும், எதையும் மாற்றாது.",
     "promUrl": "சர்வர் முகவரி",
     "promLanHint": "உங்கள் உள்ளூர் நெட்வொர்க்கில் உள்ள சர்வரை PAARVIX_PROMETHEUS_ALLOWED_HOSTS மூலம் நிர்வாகி அனுமதிக்க வேண்டும்.",
-    "uptimeHint": "இணையதள சோதனைகள் பக்கத்தில் சேர்த்த தளங்கள், தரவாக: அவற்றின் நிலை, பதில் நேரம், சான்றிதழ் காலாவதி."
+    "uptimeHint": "இணையதள சோதனைகள் பக்கத்தில் சேர்த்த தளங்கள், தரவாக: அவற்றின் நிலை, பதில் நேரம், சான்றிதழ் காலாவதி.",
+    "chHint": "ClickHouse அதன் HTTP போர்ட் வழியாக (8123, அல்லது https உடன் 8443). Paarvix படிக்க மட்டுமே செய்யும்: ஒவ்வொரு வினவலும் படிக்க-மட்டும் முறையில், நேர வரம்பு மற்றும் வரிசை வரம்புடன் இயங்கும்.",
+    "chLanHint": "உங்கள் உள்ளூர் நெட்வொர்க்கில் உள்ள சர்வரை, நிர்வாகி PAARVIX_CLICKHOUSE_ALLOWED_HOSTS மூலம் அனுமதிக்க வேண்டும்.",
+    "chDatabase": "தரவுத்தளம் (நீங்கள் படிக்கக்கூடிய அனைத்திற்கும் காலியாக விடவும்)",
+    "influxHint": "InfluxDB 1, 2 அல்லது 3. Paarvix படிக்க மட்டுமே செய்யும்: SELECT மற்றும் SHOW வினவல்களை மட்டும் இயக்கும், எதையும் எழுதாது. Flux ஆதரிக்கப்படவில்லை; InfluxQL அல்லது SQL பயன்படுத்தவும்.",
+    "influxLanHint": "உங்கள் உள்ளூர் நெட்வொர்க்கில் உள்ள சர்வரை, நிர்வாகி PAARVIX_INFLUXDB_ALLOWED_HOSTS மூலம் அனுமதிக்க வேண்டும்.",
+    "influxVersion": "InfluxDB பதிப்பு",
+    "influxVersions": {
+      "v1": "InfluxDB 1 (InfluxQL)",
+      "v2": "InfluxDB 2 (InfluxQL)",
+      "v3": "InfluxDB 3 (SQL அல்லது InfluxQL)"
+    },
+    "influxBucket": "பக்கெட் (Bucket)",
+    "influxLanguage": "வினவல் மொழி"
   },
   "admin": {
     "actions": "செயல்கள்",

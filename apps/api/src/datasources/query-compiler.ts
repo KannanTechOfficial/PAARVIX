@@ -6,9 +6,10 @@
  */
 
 import { BadRequestException } from '@nestjs/common';
+import { placeholder } from './param-style';
 import type { ColumnSchema, Filter, QueryResult, QuerySpec, SecurityContext, TableSchema } from '@paarvix/shared';
 
-export type Dialect = 'postgres' | 'mysql' | 'sqlite';
+export type Dialect = 'postgres' | 'mysql' | 'sqlite' | 'clickhouse';
 
 /** Row cap and time limit shared by every connector. Queries fetch one row past the cap to detect truncation. */
 export const MAX_ROWS = 10000;
@@ -62,11 +63,16 @@ export function compileQuery(
 ): CompiledQuery {
   if (spec.table !== table.name) throw missing(spec.table);
 
-  const q = (name: string) => (dialect === 'mysql' ? `\`${name.replace(/`/g, '``')}\`` : `"${name.replace(/"/g, '""')}"`);
+  const q = (name: string) => {
+    if (dialect === 'mysql') return `\`${name.replace(/`/g, '``')}\``;
+    // ClickHouse reads backslash escapes inside quoted identifiers, so both are escaped.
+    if (dialect === 'clickhouse') return `"${name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+    return `"${name.replace(/"/g, '""')}"`;
+  };
   const values: unknown[] = [];
   const bind = (v: unknown) => {
     values.push(v);
-    return dialect === 'postgres' ? `$${values.length}` : '?';
+    return placeholder(dialect, values.length, v);
   };
   const col = (name: string): ColumnSchema => {
     const c = table.columns.find((x) => x.name === name);
@@ -135,7 +141,7 @@ function condition(f: Filter, ref: (n: string) => string, bind: (v: unknown) => 
     const escaped = String(scalar(f.value)).replace(/[\\%_]/g, '\\$&');
     // SQLite has no default escape character for LIKE, so it is named.
     const escape = dialect === 'sqlite' ? " ESCAPE '\\'" : '';
-    return `${c} ${dialect === 'postgres' ? 'ILIKE' : 'LIKE'} ${bind(`%${escaped}%`)}${escape}`;
+    return `${c} ${dialect === 'postgres' || dialect === 'clickhouse' ? 'ILIKE' : 'LIKE'} ${bind(`%${escaped}%`)}${escape}`;
   }
   const op = COMPARE.get(f.op);
   if (!op) throw new BadRequestException(`unknown filter: ${String(f.op).slice(0, 64)}`);

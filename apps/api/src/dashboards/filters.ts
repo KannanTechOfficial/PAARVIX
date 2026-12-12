@@ -6,6 +6,7 @@
  */
 
 import { BadRequestException } from '@nestjs/common';
+import { type ParamStyle, placeholder } from '../datasources/param-style';
 import {
   type DashboardFilter, FILTER_ID, type Filter, type FilterValues, MAX_FILTER_OPTIONS, MAX_FILTER_VALUE_CHARS, MAX_FILTER_VALUES,
   MAX_FILTERS, type QuerySpec, effectiveFilterValues, promRegexValue, rateWindow, resolveDateRange, resolveTimeRange,
@@ -111,16 +112,10 @@ export function applyFiltersToSpec(spec: QuerySpec, filters: DashboardFilter[], 
 
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]{0,40}(?:\.[a-z]{1,20})?)\s*\}\}/g;
 
-/** How a data source writes bound parameters: $1, $2 for PostgreSQL; ? for MySQL and SQLite. */
-export type ParamStyle = 'postgres' | 'mysql' | 'sqlite';
-
-/** The parameter style for a data source type. Anything unknown gets PostgreSQL's. */
-export function paramStyle(type: string | undefined): ParamStyle {
-  return type === 'mysql' || type === 'sqlite' ? type : 'postgres';
-}
+export { type ParamStyle, paramStyle } from '../datasources/param-style';
 
 /**
- * SQL queries: replaces {{name}} placeholders with bound parameters ($1 or ?). Nothing a viewer sends
+ * SQL queries: replaces {{name}} placeholders with bound parameters ($1, ?, {p1:String} or $p1, by source). Nothing a viewer sends
  * is ever written into the SQL text. A placeholder that names no filter is refused.
  *   {{id}}      the chosen values, one parameter each (for IN (...)); a single NULL when none
  *   {{id_set}}  true when something is chosen
@@ -134,7 +129,7 @@ export function bindSqlFilters(
   const bound: unknown[] = [];
   const bind = (v: unknown) => {
     bound.push(v);
-    return dialect === 'postgres' ? `$${bound.length}` : '?';
+    return placeholder(dialect, bound.length, v);
   };
   const byName = (name: string): { f: DashboardFilter; part: 'list' | 'set' | 'from' | 'to' } | null => {
     const exact = filters.find((f) => f.id === name);

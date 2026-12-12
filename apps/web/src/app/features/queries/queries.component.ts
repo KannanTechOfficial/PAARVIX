@@ -116,6 +116,7 @@ export class QueriesComponent implements OnInit {
 
   readonly canSave = computed(() => this.auth.can('queries:write'));
   readonly source = computed(() => this.sources().find((s) => s.id === this.sourceId()) ?? null);
+  readonly sourceType = computed(() => this.source()?.type ?? '');
   readonly sqlAllowed = computed(() => SQL_SOURCES.has(this.source()?.type ?? ''));
   readonly isProm = computed(() => this.source()?.type === 'prometheus');
   readonly metricNames = computed(() => (this.isProm() ? this.schema().map((t) => t.name) : []));
