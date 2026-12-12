@@ -85,6 +85,7 @@ export class RolesService implements OnModuleInit {
       // Never lock a Super Admin out of the controls, and only lock when there is a home to show.
       locked: r.key !== SUPER_ADMIN && r.lockToHome && !!(u.homeDashboardId ?? r.homeDashboardId),
       twoFactorEnabled: u.totpEnabled,
+      isServiceAccount: u.isServiceAccount,
     };
   }
 

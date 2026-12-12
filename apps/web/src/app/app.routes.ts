@@ -137,6 +137,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/admin/users.component').then((m) => m.UsersComponent),
       },
       {
+        path: 'admin/service-accounts',
+        canActivate: [permissionGuard('users:read')],
+        loadComponent: () => import('./features/admin/service-accounts.component').then((m) => m.ServiceAccountsComponent),
+      },
+      {
         path: 'admin/roles',
         canActivate: [permissionGuard('roles:read')],
         loadComponent: () => import('./features/admin/roles.component').then((m) => m.RolesComponent),

@@ -120,7 +120,7 @@ export class GoogleService {
     if (!info.email || info.email_verified !== true) throw new GoogleSignInError('google_unverified');
 
     const user = await this.prisma.user.findUnique({ where: { email: info.email.trim().toLowerCase() } });
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.isServiceAccount) {
       this.logger.log('Google sign-in refused: no active Paarvix user with that email');
       throw new GoogleSignInError('google_not_registered');
     }

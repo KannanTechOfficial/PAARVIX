@@ -20,6 +20,7 @@ export const WORKSPACE: NavItem[] = [
 export const ADMIN: NavItem[] = [
   { path: '/datasources', label: 'nav.datasources', icon: 'datasources', permission: 'datasources:read' },
   { path: '/admin/users', label: 'nav.users', icon: 'users', permission: 'users:read' },
+  { path: '/admin/service-accounts', label: 'nav.serviceAccounts', icon: 'plugins', permission: 'users:read' },
   { path: '/admin/roles', label: 'nav.roles', icon: 'roles', permission: 'roles:read' },
   { path: '/admin/access', label: 'nav.access', icon: 'access', permission: 'datasources:access' },
   { path: '/admin/plugins', label: 'nav.plugins', icon: 'plugins', permission: 'plugins:read' },

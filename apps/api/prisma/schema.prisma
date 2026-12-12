@@ -41,6 +41,11 @@ model User {
   totpEnabledAt DateTime?  @map("totp_enabled_at")
   /// The last 30-second step a code was accepted for, so the same code cannot be used twice.
   totpLastStep Int?        @map("totp_last_step")
+  /// A service account: a non-human user for scripts and other programs. It has a role and attributes like a person,
+  /// so permissions and row rules apply, but it can never sign in; it works only through API tokens.
+  isServiceAccount Boolean @default(false) @map("is_service_account")
+  /// What a service account is for, shown on the admin page.
+  serviceDescription String? @map("service_description")
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")
 
@@ -57,6 +62,8 @@ model User {
   stars        DashboardStar[]
   folders      Folder[]
   playlists    Playlist[]
+  apiTokens    ApiToken[]  @relation("TokenOwner")
+  createdApiTokens ApiToken[] @relation("TokenCreator")
 
   @@map("users")
 }
@@ -340,6 +347,33 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// An API token for a person (personal token) or a service account. Shown once when made; only its SHA-256 is stored.
+/// Requests made with it act as the owner, with the owner's current role, so it can never do more than the owner.
+model ApiToken {
+  id          String    @id @default(cuid())
+  /// The person or service account the token acts as.
+  userId      String    @map("user_id")
+  name        String
+  /// SHA-256 (hex) of the whole token. The token itself is never stored.
+  tokenHash   String    @unique @map("token_hash")
+  /// The first characters of the token, e.g. "pvx_Ab3dE", so people can tell their tokens apart.
+  prefix      String
+  /// When true the token can only read: GET requests and the few POST routes that only read data.
+  readOnly    Boolean   @default(false) @map("read_only")
+  expiresAt   DateTime? @map("expires_at")
+  lastUsedAt  DateTime? @map("last_used_at")
+  lastUsedIp  String?   @map("last_used_ip")
+  createdById String    @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  revokedAt   DateTime? @map("revoked_at")
+
+  user      User @relation("TokenOwner", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User @relation("TokenCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_tokens")
 }
 
 /// One-time recovery codes for two-step sign-in. Only an Argon2id hash is stored; each works once.

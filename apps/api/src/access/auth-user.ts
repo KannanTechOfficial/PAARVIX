@@ -31,6 +31,10 @@ export interface AuthUser {
   twoFactorEnabled: boolean;
   /** The server-side session this request belongs to. Set by the JWT strategy. */
   sessionId?: string;
+  /** A service account: works only through API tokens, never signs in. */
+  isServiceAccount?: boolean;
+  /** Set when the request was made with an API token instead of a sign-in. */
+  apiToken?: { id: string; readOnly: boolean };
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => {

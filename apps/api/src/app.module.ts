@@ -27,6 +27,8 @@ import { OnboardingModule } from './onboarding/onboarding.module';
 import { AlertsModule } from './alerts/alerts.module';
 import { UptimeModule } from './uptime/uptime.module';
 import { PlaylistsModule } from './playlists/playlists.module';
+import { ApiTokensCoreModule } from './api-tokens/api-tokens.module';
+import { PublicApiModule } from './api-tokens/public-api.module';
 
 @Module({
   imports: [
@@ -38,6 +40,7 @@ import { PlaylistsModule } from './playlists/playlists.module';
     LicenseModule,
     ExtensionsModule,
     AccessModule,
+    ApiTokensCoreModule,
     SessionsModule,
     HealthModule,
     AuthModule,
@@ -54,6 +57,7 @@ import { PlaylistsModule } from './playlists/playlists.module';
     AlertsModule,
     UptimeModule,
     PlaylistsModule,
+    PublicApiModule,
   ],
 })
 export class AppModule {

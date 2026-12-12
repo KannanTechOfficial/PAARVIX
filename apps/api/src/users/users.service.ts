@@ -57,7 +57,8 @@ export class UsersService {
   ) {}
 
   findAll() {
-    return this.prisma.user.findMany({ select: PUBLIC_FIELDS, orderBy: { createdAt: 'asc' } });
+    // Service accounts have their own page.
+    return this.prisma.user.findMany({ where: { isServiceAccount: false }, select: PUBLIC_FIELDS, orderBy: { createdAt: 'asc' } });
   }
 
   async findById(id: string) {

@@ -17,6 +17,6 @@ import { DatasourcesModule } from '../datasources/datasources.module';
   imports: [DatasourcesModule, SettingsModule],
   controllers: [DashboardsController, FoldersController],
   providers: [DashboardsService, FoldersService],
-  exports: [DashboardsService],
+  exports: [DashboardsService, FoldersService],
 })
 export class DashboardsModule {}

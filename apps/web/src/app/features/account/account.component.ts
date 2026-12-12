@@ -10,6 +10,7 @@ import { HttpClient } from '@angular/common/http';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
 import { TwoStepComponent } from './two-step.component';
+import { ApiTokensComponent } from './api-tokens.component';
 import { formatDateTime } from '../../core/charts/format';
 
 interface SessionRow {
@@ -52,7 +53,7 @@ const when = { format: (d: Date) => formatDateTime(d) };
   selector: 'pvx-account',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, TwoStepComponent],
+  imports: [TranslatePipe, TwoStepComponent, ApiTokensComponent],
   template: `
     <div class="page">
       <header class="pvx-page-head">
@@ -101,11 +102,22 @@ const when = { format: (d: Date) => formatDateTime(d) };
           @if (others() === 0) { <p class="hint none">{{ 'account.none' | translate }}</p> }
         }
       </section>
+
+      <section class="pvx-panel devices tokens" id="api-tokens" aria-labelledby="tokens-h">
+        <div class="head">
+          <div>
+            <h2 id="tokens-h">{{ 'tokens.title' | translate }}</h2>
+            <p class="hint">{{ 'tokens.personalHint' | translate }} <a href="/api/docs" target="_blank" rel="noopener">{{ 'tokens.docs' | translate }}</a></p>
+          </div>
+        </div>
+        <pvx-api-tokens url="/api/tokens" idBase="mine" />
+      </section>
     </div>
   `,
   styles: [`
     .page { max-width: 820px; }
     .devices { padding: 20px; }
+    .tokens { margin-top: 24px; }
     .head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
     h2 { font-size: 17px; font-weight: 650; }
     .hint { margin-top: 4px; color: var(--pvx-text-muted); font-size: 14px; max-width: 60ch; }
