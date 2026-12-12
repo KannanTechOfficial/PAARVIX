@@ -14,7 +14,7 @@ import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardFilter, type DashboardPanel, type DashboardSection, type FilterValues, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
   CHART_VIZ_TYPES, MAX_IMAGE_DATA_URL, MAX_THRESHOLDS, type PanelThreshold, type PanelVizType, THRESHOLD_TONES,
   defaultRole, effectiveFilterValues, filterValuesFromParams, isEmbedAllowed, needsQuery, upgradeDashboardConfig,
-  DEFAULT_TIME_RANGE, TIME_KEY, refreshMs, resolveTimeRange,
+  DEFAULT_TIME_RANGE, TIME_KEY, refreshMs, resolveTimeRange, SNAPSHOT_EXPIRY_CHOICES, type SnapshotExpiry,
 } from '@paarvix/shared';
 import { TimeRangeBarComponent } from './time/time-range-bar.component';
 import { CompactType, DisplayGrid, Gridster, type GridsterConfig, GridsterItem, type GridsterItemConfig, GridType } from 'angular-gridster2';
@@ -36,6 +36,7 @@ import { FilterEditorComponent } from './filters/filter-editor.component';
 import { PanelOptionsEditorComponent } from './panel-options-editor.component';
 import { filterParams } from './filters/filter-text';
 import { SharePanelComponent } from './share/share-panel.component';
+import { SnapshotsApiService } from '../../core/services/snapshots-api.service';
 
 /** Gridster keeps its own position fields; the panel rides along. */
 type GridItem = GridsterItemConfig & { panel: DashboardPanel };
@@ -109,6 +110,12 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   private titleObserver: IntersectionObserver | null = null;
 
   constructor() {
+    // ?snapshot=1 (from Ctrl+K): open the "take a snapshot" form, then drop the flag from the address.
+    effect(() => {
+      if (this.query()?.get('snapshot') !== '1') return;
+      this.showSnapshot.set(true);
+      void this.router.navigate([], { queryParams: { snapshot: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    });
     // The phone top bar takes over the title once the large one scrolls out of view.
     effect(() => {
       this.appBar.title.set(this.dashboard()?.title ?? '');
@@ -217,6 +224,34 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   }
   readonly showFilterEditor = signal(false);
   readonly showShare = signal(false);
+
+  // ---------- snapshots ----------
+  private readonly snapshots = inject(SnapshotsApiService);
+  readonly showSnapshot = signal(false);
+  readonly snapBusy = signal(false);
+  readonly snapshotExpiries = SNAPSHOT_EXPIRY_CHOICES;
+  snapName = '';
+  snapExpires: SnapshotExpiry = '7d';
+
+  /** Freezes what is on screen now: the server runs each panel as this person, with the filters and time range in force. */
+  takeSnapshot() {
+    const d = this.dashboard();
+    if (!d || this.snapBusy()) return;
+    this.snapBusy.set(true);
+    this.error.set('');
+    this.snapshots.create(d.id, { name: this.snapName.trim() || undefined, expires: this.snapExpires, filters: this.panelFilters() }).subscribe({
+      next: (s) => {
+        this.snapBusy.set(false);
+        this.snapName = '';
+        this.showSnapshot.set(false);
+        void this.router.navigate(['/snapshots', s.id]);
+      },
+      error: (e) => {
+        this.snapBusy.set(false);
+        this.error.set(errorText(e));
+      },
+    });
+  }
 
   /** Filter changes go into the address, so a filtered view can be bookmarked, shared or put on a TV. */
   setFilters(patch: FilterValues) {

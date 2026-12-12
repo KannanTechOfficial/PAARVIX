@@ -32,6 +32,19 @@
 .section-list { display: flex; flex-direction: column; gap: 8px; width: min(480px, 100%); }
 .section-row { display: flex; gap: 6px; }
 
+// ---------- take a snapshot ----------
+.snapshot-form {
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  .snap-head { display: flex; align-items: center; justify-content: space-between; }
+  h2 { margin: 0; font-size: 18px; }
+  .hint { margin: 0; color: var(--pvx-text-muted); font-size: 13px; }
+  .snap-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .snap-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+}
+
 // ---------- editor ----------
 .settings {
   padding: 16px 20px;

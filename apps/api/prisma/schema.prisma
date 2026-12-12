@@ -57,6 +57,7 @@ model User {
   stars        DashboardStar[]
   folders      Folder[]
   playlists    Playlist[]
+  snapshots    DashboardSnapshot[]
 
   @@map("users")
 }
@@ -123,6 +124,7 @@ model Dashboard {
   homeOfRoles Role[]   @relation("RoleHome")
   homeOfUsers User[]   @relation("UserHome")
   shareLinks  ShareLink[]
+  snapshots   DashboardSnapshot[]
 
   @@map("dashboards")
 }
@@ -379,13 +381,46 @@ model ShareLink {
   createdBy      String    @map("created_by")
   createdAt      DateTime  @default(now()) @map("created_at")
   lastUsedAt     DateTime? @map("last_used_at")
+  /// Set when the link opens a snapshot (frozen data, no queries) instead of the live dashboard.
+  snapshotId     String?   @map("snapshot_id")
 
-  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
-  creator   User      @relation(fields: [createdBy], references: [id], onDelete: Cascade)
-  role      Role?     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  dashboard Dashboard          @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  creator   User               @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  role      Role?              @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  snapshot  DashboardSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
 
   @@index([dashboardId])
+  @@index([snapshotId])
   @@map("share_links")
+}
+
+/// A frozen copy of a dashboard and the data it showed at one moment. Rows were fetched as the creator, row rules applied.
+/// Opened in the app by people who may open the dashboard, or from outside through a share link (share_links.snapshot_id).
+model DashboardSnapshot {
+  id          String    @id @default(cuid())
+  dashboardId String    @map("dashboard_id")
+  name        String    @default("")
+  title       String
+  description String?
+  /// Layout and panel settings with query ids, filter query ids and data links removed.
+  config      Json
+  /// Filter values and time range in force when it was taken.
+  filters     Json      @default("{}")
+  /// gzip of the JSON map panel key -> rows. Kept out of the dashboard row.
+  data        Bytes
+  sizeBytes   Int       @map("size_bytes")
+  warnings    Int       @default(0)
+  expiresAt   DateTime? @map("expires_at")
+  createdBy   String    @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  dashboard  Dashboard   @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  creator    User        @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  shareLinks ShareLink[]
+
+  @@index([dashboardId])
+  @@index([expiresAt])
+  @@map("dashboard_snapshots")
 }
 
 /// An email alert on a saved query. Evaluated on the server as its owner, so the owner's access and row rules apply.

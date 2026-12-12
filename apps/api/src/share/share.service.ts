@@ -19,6 +19,7 @@ import { RolesService } from '../access/roles.service';
 import { type AuthUser, can } from '../access/auth-user';
 import { DashboardsService } from '../dashboards/dashboards.service';
 import { requireSecret } from '../auth/require-secret';
+import { snapshotDocument } from '../snapshots/snapshot-data';
 
 type LinkRow = Prisma.ShareLinkGetPayload<{ include: { creator: { select: { id: true; name: true } }; role: { select: { name: true } } } }>;
 
@@ -27,6 +28,9 @@ const b64url = (b: Buffer) => b.toString('base64url');
 /** How long a correct password keeps a link open in that browser. */
 const UNLOCK_MS = 12 * 60 * 60 * 1000;
 const MAX_KEYS = 10_000;
+
+/** The snapshot a link opens, when it opens one. */
+export interface SnapshotRef { id: string; expiresAt: Date | null }
 
 /** Fixed-window counters in memory, which fits lite mode. Keyed on link plus address. */
 class Throttle {
@@ -92,6 +96,7 @@ export class ShareService {
       lastUsedAt: l.lastUsedAt?.toISOString() ?? null,
       creator: l.creator,
       tokenStart: l.tokenStart,
+      snapshotId: l.snapshotId ?? null,
       ...(token ? { token } : {}),
     };
   }
@@ -107,12 +112,22 @@ export class ShareService {
 
   async list(dashboardId: string) {
     await this.dashboardFor(dashboardId);
-    const links = await this.prisma.shareLink.findMany({ where: { dashboardId }, include: this.include, orderBy: { createdAt: 'desc' } });
+    // Links to snapshots are listed with their snapshot, not with the live dashboard.
+    const links = await this.prisma.shareLink.findMany({ where: { dashboardId, snapshotId: null }, include: this.include, orderBy: { createdAt: 'desc' } });
     return links.map((l) => this.view(l));
   }
 
-  private async cleanInput(input: ShareLinkInput, user: AuthUser) {
-    const scope = input?.scope === 'role' ? 'role' : 'creator';
+  async listForSnapshot(dashboardId: string, snapshotId: string) {
+    const links = await this.prisma.shareLink.findMany({ where: { dashboardId, snapshotId }, include: this.include, orderBy: { createdAt: 'desc' } });
+    return links.map((l) => this.view(l));
+  }
+
+  /**
+   * `snapshot` set: the link opens frozen data, so it runs as nobody (the scope is always the creator, who must still
+   * manage dashboards) and cannot outlive the snapshot.
+   */
+  private async cleanInput(input: ShareLinkInput, user: AuthUser, snapshot?: SnapshotRef) {
+    const scope = input?.scope === 'role' && !snapshot ? 'role' : 'creator';
     let roleId: string | null = null;
     if (scope === 'role') {
       const role = await this.prisma.role.findUnique({ where: { id: String(input.roleId ?? '') } });
@@ -126,6 +141,7 @@ export class ShareService {
       expiresAt = new Date(input.expiresAt);
       if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) throw new BadRequestException('Choose an expiry in the future');
     }
+    if (snapshot?.expiresAt && (!expiresAt || expiresAt > snapshot.expiresAt)) expiresAt = snapshot.expiresAt;
     const raw = Array.isArray(input?.allowedDomains) ? input.allowedDomains : [];
     if (raw.length > MAX_SHARE_EMBED_SITES) throw new BadRequestException(`At most ${MAX_SHARE_EMBED_SITES} sites can embed one link`);
     const allowedDomains: string[] = [];
@@ -146,15 +162,15 @@ export class ShareService {
     };
   }
 
-  async create(dashboardId: string, input: ShareLinkInput, user: AuthUser) {
+  async create(dashboardId: string, input: ShareLinkInput, user: AuthUser, snapshot?: SnapshotRef) {
     await this.dashboardFor(dashboardId);
     if ((await this.prisma.shareLink.count({ where: { dashboardId, revokedAt: null } })) >= MAX_SHARE_LINKS_PER_DASHBOARD) {
       throw new BadRequestException(`A dashboard can have at most ${MAX_SHARE_LINKS_PER_DASHBOARD} active links. Revoke one first.`);
     }
-    const data = await this.cleanInput(input, user);
+    const data = await this.cleanInput(input, user, snapshot);
     const token = b64url(randomBytes(24));
     const link = await this.prisma.shareLink.create({
-      data: { ...data, dashboardId, tokenHash: sha256(token), tokenStart: token.slice(0, 6), createdBy: user.id },
+      data: { ...data, dashboardId, snapshotId: snapshot?.id ?? null, tokenHash: sha256(token), tokenStart: token.slice(0, 6), createdBy: user.id },
       include: this.include,
     });
     return this.view(link, token);
@@ -162,10 +178,10 @@ export class ShareService {
 
   /** Changes label, expiry, sites or password. An empty password field keeps the current one; `removePassword` clears it. */
   async update(dashboardId: string, linkId: string, input: ShareLinkInput & { removePassword?: boolean }, user: AuthUser) {
-    const link = await this.prisma.shareLink.findFirst({ where: { id: linkId, dashboardId } });
+    const link = await this.prisma.shareLink.findFirst({ where: { id: linkId, dashboardId }, include: { snapshot: { select: { id: true, expiresAt: true } } } });
     if (!link) throw new NotFoundException('Link not found');
     if (link.revokedAt) throw new BadRequestException('This link was revoked. Make a new one.');
-    const data = await this.cleanInput({ scope: link.scope as 'creator' | 'role', roleId: link.roleId, ...input }, user);
+    const data = await this.cleanInput({ scope: link.scope as 'creator' | 'role', roleId: link.roleId, ...input }, user, link.snapshot ?? undefined);
     const passwordChanged = !!data.passwordHash || !!input?.removePassword;
     const saved = await this.prisma.shareLink.update({
       where: { id: linkId },
@@ -182,8 +198,9 @@ export class ShareService {
     return this.view(saved);
   }
 
-  async revoke(dashboardId: string, linkId: string) {
-    const n = await this.prisma.shareLink.updateMany({ where: { id: linkId, dashboardId, revokedAt: null }, data: { revokedAt: new Date() } });
+  /** `snapshotId` given: only a link to that snapshot is revoked. */
+  async revoke(dashboardId: string, linkId: string, snapshotId?: string) {
+    const n = await this.prisma.shareLink.updateMany({ where: { id: linkId, dashboardId, revokedAt: null, ...(snapshotId ? { snapshotId } : {}) }, data: { revokedAt: new Date() } });
     if (!n.count) throw new NotFoundException('Link not found');
     return { revoked: linkId };
   }
@@ -216,8 +233,9 @@ export class ShareService {
   private async open(token: string, ip: string, parent: string | null | undefined) {
     if (typeof token !== 'string' || !/^[\w-]{20,64}$/.test(token)) throw new NotFoundException('This link does not exist or has ended');
     this.requests.hit(`req:${sha256(token)}|${ip}`, 'Too many requests to this link. Wait a minute and try again.');
-    const link = await this.prisma.shareLink.findUnique({ where: { tokenHash: sha256(token) }, include: { dashboard: true } });
-    if (!link || link.revokedAt || (link.expiresAt && link.expiresAt.getTime() <= Date.now())) {
+    const link = await this.prisma.shareLink.findUnique({ where: { tokenHash: sha256(token) }, include: { dashboard: true, snapshot: true } });
+    const ended = (at: Date | null | undefined) => !!at && at.getTime() <= Date.now();
+    if (!link || link.revokedAt || ended(link.expiresAt) || (link.snapshotId && (!link.snapshot || ended(link.snapshot.expiresAt)))) {
       throw new NotFoundException('This link does not exist or has ended');
     }
     if (parent !== null && parent !== undefined) {
@@ -264,6 +282,20 @@ export class ShareService {
     const link = await this.open(token, ip, parent);
     if (link.passwordHash && !this.keyValid(link, key)) return { needsPassword: true as const };
     await this.prisma.shareLink.update({ where: { id: link.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
+    if (link.snapshot) {
+      // Frozen data: nothing runs. The link's maker must still manage dashboards, as for a live link.
+      await this.scopeUser(link);
+      const doc = snapshotDocument(link.snapshot);
+      return {
+        needsPassword: false as const,
+        title: doc.title,
+        description: doc.description,
+        config: doc.config,
+        updatedAt: link.snapshot.createdAt,
+        expiresAt: link.expiresAt,
+        snapshot: { name: doc.name, createdAt: doc.createdAt, expiresAt: doc.expiresAt, filters: doc.filters, panels: doc.panels },
+      };
+    }
     const d = link.dashboard;
     return {
       needsPassword: false as const,
@@ -288,12 +320,24 @@ export class ShareService {
   async panelData(token: string, panelId: string, rawFilters: unknown, ip: string, parent: string | null | undefined, key: string | undefined) {
     const link = await this.open(token, ip, parent);
     this.assertUnlocked(link, key);
+    if (link.snapshot) {
+      await this.scopeUser(link);
+      const frozen = snapshotDocument(link.snapshot).panels[String(panelId)];
+      if (!frozen) throw new NotFoundException('Panel not found');
+      if (frozen.warning === 'error') throw new BadRequestException(frozen.error ?? 'The panel could not be loaded');
+      return frozen;
+    }
     return this.dashboards.runPanel(link.dashboard.config, panelId, await this.scopeUser(link), rawFilters);
   }
 
   async filterOptions(token: string, filterId: string, rawFilters: unknown, ip: string, parent: string | null | undefined, key: string | undefined) {
     const link = await this.open(token, ip, parent);
     this.assertUnlocked(link, key);
+    if (link.snapshot) {
+      // A snapshot's filters are fixed: the only choice is the value it was taken with.
+      const values = (link.snapshot.filters ?? {}) as Record<string, string[]>;
+      return { options: Array.isArray(values[filterId]) ? values[filterId] : [] };
+    }
     return this.dashboards.runFilterOptions(link.dashboard.config, filterId, await this.scopeUser(link), rawFilters);
   }
 }

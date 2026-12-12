@@ -10,7 +10,10 @@ import {
   viewChild, viewChildren,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
-import { type DashboardConfig, type DashboardPanel, type DashboardSection, type FilterValues, MAX_REPEATS, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
+import {
+  type DashboardConfig, type DashboardPanel, type DashboardSection, type FilterValues, MAX_REPEATS, type SnapshotPanelData, byReadingOrder,
+  upgradeDashboardConfig,
+} from '@paarvix/shared';
 import { rememberDashboardVisit } from './dash-list-panel.component';
 import type { ShareAccess } from '../../../core/services/share-api.service';
 import type { PanelData } from '../../../core/services/panel-data.service';
@@ -52,6 +55,8 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly refreshKey = input(0);
   readonly filters = input<FilterValues>({});
   readonly share = input<ShareAccess | null>(null);
+  /** Set for a snapshot: every panel shows these kept rows (keyed like keyOf) and nothing is queried. */
+  readonly frozen = input<Record<string, SnapshotPanelData> | null>(null);
   readonly refresh = output<void>();
 
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -103,6 +108,13 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
     return this.clones.get(p)?.key ?? p.id;
   }
 
+  /** A snapshot panel's kept rows. A panel the snapshot has no rows for says so instead of querying. */
+  frozenFor(p: DashboardPanel): SnapshotPanelData | null {
+    const all = this.frozen();
+    if (!all) return null;
+    return all[this.keyOf(p)] ?? { fields: [], rows: [], truncated: true, ranAt: '', durationMs: 0, warning: 'error' };
+  }
+
   filtersFor(p: DashboardPanel): FilterValues {
     return this.clones.get(p)?.filters ?? this.filters();
   }
@@ -117,7 +129,7 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
     });
     // Feeds the "recently opened" dashboard list panel (kept in this browser only).
     effect(() => {
-      if (!this.share()) rememberDashboardVisit(this.dashboardId());
+      if (!this.share() && !this.frozen()) rememberDashboardVisit(this.dashboardId());
     });
   }
 

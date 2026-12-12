@@ -138,6 +138,11 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
     const actions = tr('palette.groupActions');
     if (this.auth.can('dashboards:write')) list.push({ id: 'new-dashboard', label: tr('palette.newDashboard'), group: actions, icon: 'plus', run: this.go('/dashboards', { new: '1' }) });
     if (this.auth.can('dashboards:write')) list.push({ id: 'new-playlist', label: tr('palette.newPlaylist'), group: actions, icon: 'plus', run: this.go('/playlists', { new: '1' }) });
+    // On a dashboard: freeze what it shows now.
+    const onDashboard = /^\/d\/[^/?#]+/.exec(this.router.url)?.[0];
+    if (onDashboard && this.auth.can('dashboards:read')) {
+      list.push({ id: 'take-snapshot', label: tr('palette.takeSnapshot'), group: actions, icon: 'lock', run: () => void this.router.navigate([onDashboard], { queryParams: { snapshot: '1' }, queryParamsHandling: 'merge' }) });
+    }
     if (this.auth.can('dashboards:write')) list.push({ id: 'import-dashboard', label: tr('palette.importDashboard'), group: actions, icon: 'up', run: this.go('/dashboards/import') });
     if (this.auth.can('datasources:query')) list.push({ id: 'new-query', label: tr('palette.newQuery'), group: actions, icon: 'plus', run: this.go('/queries', { new: '1' }) });
     list.push({

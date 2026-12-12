@@ -65,6 +65,10 @@
             <button type="button" class="pvx-btn icon-only" [class.primary]="showShare()" (click)="showShare.set(!showShare())" [attr.aria-expanded]="showShare()"
               [attr.aria-label]="'share.title' | translate" [attr.title]="'share.title' | translate"><pvx-icon name="share" [size]="18" /></button>
           }
+          @if (panels().length && !asRole()) {
+            <button type="button" class="pvx-btn icon-only" [class.primary]="showSnapshot()" (click)="showSnapshot.set(!showSnapshot())" [attr.aria-expanded]="showSnapshot()"
+              [attr.aria-label]="'snapshots.take' | translate" [attr.title]="'snapshots.take' | translate"><pvx-icon name="lock" [size]="18" /></button>
+          }
           @if (panels().length) {
             <button type="button" class="pvx-btn icon-only" (click)="downloadPng()" [disabled]="exportingPng()"
               [attr.aria-label]="'dashboards.export.dashboardPng' | translate" [attr.title]="'dashboards.export.dashboardPng' | translate">
@@ -316,6 +320,27 @@
         }
       </div>
     } @else {
+      @if (showSnapshot() && !asRole()) {
+        <form class="pvx-panel snapshot-form" (ngSubmit)="takeSnapshot()" [attr.aria-label]="'snapshots.take' | translate">
+          <div class="snap-head">
+            <h2>{{ 'snapshots.take' | translate }}</h2>
+            <button type="button" class="pvx-btn small ghost" (click)="showSnapshot.set(false)" [attr.aria-label]="'common.cancel' | translate"><pvx-icon name="close" [size]="16" /></button>
+          </div>
+          <p class="hint">{{ 'snapshots.takeHint' | translate }}</p>
+          <div class="snap-fields">
+            <label class="pvx-field"><span>{{ 'snapshots.name' | translate }}</span>
+              <input class="pvx-input" name="snapName" [(ngModel)]="snapName" maxlength="80" [placeholder]="'snapshots.nameHint' | translate" /></label>
+            <label class="pvx-field"><span>{{ 'snapshots.expires' | translate }}</span>
+              <select class="pvx-select" name="snapExpires" [(ngModel)]="snapExpires">
+                @for (e of snapshotExpiries; track e) { <option [value]="e">{{ ('snapshots.expiry.' + e) | translate }}</option> }
+              </select></label>
+          </div>
+          <div class="snap-actions">
+            <button type="submit" class="pvx-btn primary" [disabled]="snapBusy()"><pvx-icon name="lock" [size]="16" />{{ (snapBusy() ? 'snapshots.taking' : 'snapshots.takeNow') | translate }}</button>
+            <a class="pvx-btn ghost" [routerLink]="['/snapshots']" [queryParams]="{ dashboard: d.id }">{{ 'snapshots.ofThis' | translate }}</a>
+          </div>
+        </form>
+      }
       @if (showShare() && d.canEdit) {
         <pvx-share-panel [dashboardId]="d.id" [title]="d.title" [roles]="roles()" (closed)="showShare.set(false)" />
       }

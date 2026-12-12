@@ -25,7 +25,8 @@
     "license": "Licence",
     "alerts": "Alerts",
     "uptime": "Website checks",
-    "playlists": "Playlists"
+    "playlists": "Playlists",
+    "snapshots": "Snapshots"
   },
   "auth": {
     "login": "Login",
@@ -860,7 +861,8 @@
     "tag": "Tag: {{tag}}",
     "playPlaylist": "Play: {{name}}",
     "groupPlaylists": "Playlists",
-    "newPlaylist": "New playlist"
+    "newPlaylist": "New playlist",
+    "takeSnapshot": "Take a snapshot of this dashboard"
   },
   "filters": {
     "title": "Filters",
@@ -1394,5 +1396,44 @@
     "progress": "Time until the next dashboard",
     "nothingToPlay": "There is nothing in this playlist you can open.",
     "kiosk": "Kiosk mode: hide the menu and bars (Esc to leave)"
+  },
+  "snapshots": {
+    "subtitle": "Frozen copies of dashboards: the data exactly as it was when the snapshot was taken.",
+    "onlyFor": "Snapshots of \"{{title}}\"",
+    "showAll": "Show all snapshots",
+    "empty": "No snapshots yet. Open a dashboard and choose \"Take a snapshot\" to freeze what it shows.",
+    "takenBy": "Taken {{date}} by {{name}}",
+    "frozenAt": "Snapshot: data as it was on {{date}}. It does not update.",
+    "endsOn": "Ends {{date}}",
+    "neverEnds": "Does not end",
+    "links": "{{n}} active link(s)",
+    "warnings": "{{n}} panel(s) incomplete",
+    "warningsHint": "{{n}} panel(s) were cut short or could not be kept: too many rows, the size limit, or an error when the snapshot was taken.",
+    "open": "Open",
+    "openName": "Open snapshot {{name}}",
+    "delete": "Delete",
+    "deleteName": "Delete snapshot {{name}}",
+    "confirmDelete": "Delete the snapshot \"{{name}}\"? Its links stop working.",
+    "deleted": "Deleted \"{{name}}\".",
+    "openLive": "Open the live dashboard",
+    "shareLink": "Share link",
+    "linkHint": "Anyone with the link sees this snapshot without signing in: only the frozen rows, never the live data. Add a password or an end date if you like. A link ends with its snapshot.",
+    "filtersUsed": "Filters when taken",
+    "readOnly": "A frozen snapshot shared from Paarvix. The data does not update.",
+    "noData": "This snapshot has no data for this panel.",
+    "take": "Take a snapshot",
+    "takeHint": "Saves the rows each panel shows now, with the filters and time range in force. Only what you may see is kept. Queries and connection details are not kept.",
+    "name": "Name (optional)",
+    "nameHint": "e.g. Results before revaluation",
+    "expires": "Keep it for",
+    "expiry": {
+      "1h": "1 hour",
+      "1d": "1 day",
+      "7d": "7 days",
+      "never": "Until deleted"
+    },
+    "takeNow": "Take snapshot",
+    "taking": "Taking snapshot…",
+    "ofThis": "Snapshots of this dashboard"
   }
 }
