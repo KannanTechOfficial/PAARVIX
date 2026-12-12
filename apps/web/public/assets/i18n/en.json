@@ -110,6 +110,15 @@
       "uptimeTls": "Certificate expiry",
       "uptimeAlerts": "Ready alerts: website down, certificate expiring",
       "openUptime": "Uptime dashboard"
+    },
+    "demo": {
+      "badge": "SAMPLE",
+      "title": "Demo data showcase",
+      "text": "A full dashboard on built-in sample data: time series, server metrics, service states, logs and sales. Nothing to connect.",
+      "charts": "Time series that follow the time range",
+      "states": "Service states on a timeline",
+      "sales": "Sales by region and category",
+      "open": "Open showcase"
     }
   },
   "datasources": {
@@ -135,7 +144,9 @@
       "rest": "REST API",
       "json": "JSON data",
       "prometheus": "Prometheus",
-      "uptime": "Website checks"
+      "uptime": "Website checks",
+      "mssql": "SQL Server",
+      "demo": "Demo data"
     },
     "excelFile": "Excel file (.xlsx)",
     "excelHint": "Only .xlsx files up to 50 MB are accepted.",
@@ -231,7 +242,15 @@
     "promHint": "Prometheus, VictoriaMetrics, Thanos or Mimir. Paarvix only reads: it runs queries and never changes anything.",
     "promUrl": "Server address",
     "promLanHint": "A server on your local network must be allowed by an administrator with PAARVIX_PROMETHEUS_ALLOWED_HOSTS.",
-    "uptimeHint": "The websites added on the Website checks page, as data: their status, response times and certificate expiry."
+    "uptimeHint": "The websites added on the Website checks page, as data: their status, response times and certificate expiry.",
+    "mssqlHint": "Microsoft SQL Server or Azure SQL. Paarvix runs one SELECT at a time and always rolls it back. Use a login that can only read (db_datareader).",
+    "mssqlInstance": "Instance name (optional)",
+    "mssqlInstanceHint": "For a named instance such as SQLEXPRESS. Leave the port empty when you use it.",
+    "mssqlEncrypt": "Encrypt the connection (TLS)",
+    "mssqlTrust": "Trust the server certificate (only for a self-signed certificate on your own network)",
+    "demoHint": "Sample data made up by Paarvix itself: time series, server metrics, service states, logs and a year of sales. Nothing to connect. The same seed always gives the same numbers.",
+    "demoSeed": "Seed",
+    "demoSeries": "Lines in random_walk"
   },
   "admin": {
     "actions": "Actions",

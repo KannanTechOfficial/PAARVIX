@@ -28,6 +28,7 @@ This file lists the licenses of third-party dependencies used by Paarvix.
 | Package | License | Used for |
 |---|---|---|
 | mysql2 | MIT | MySQL and MariaDB connector |
+| mssql (with tedious) | MIT | SQL Server and Azure SQL connector (its dependency tree is MIT and BSD-3-Clause) |
 | exceljs | MIT | Reading .xlsx files for Excel and Google Sheets sources (its dependency tree is MIT, ISC, BSD, Apache-2.0 and public domain) |
 
 ---

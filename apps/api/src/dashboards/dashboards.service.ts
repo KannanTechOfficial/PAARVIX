@@ -497,6 +497,6 @@ export class DashboardsService {
       const table = (await this.datasources.schema(q.datasourceId, ctx)).find((t) => t.name === spec.table);
       spec = applyFiltersToSpec(spec, filters, values, table?.columns.map((c) => c.name) ?? []);
     }
-    return this.datasources.data(q.datasourceId, spec, ctx);
+    return this.datasources.data(q.datasourceId, spec, ctx, { from: time.from, to: time.to, stepMs: autoStepMs(time.to - time.from, time.widthPx) });
   }
 }

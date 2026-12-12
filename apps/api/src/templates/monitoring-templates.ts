@@ -5,6 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
+import { DEMO } from './demo-template';
 import type { DashboardConfig, DashboardFilter, DashboardPanel, PanelThreshold, PromQueryOptions, QuerySpec } from '@paarvix/shared';
 
 /**
@@ -40,7 +41,7 @@ export interface TemplateDashboard {
 
 export interface MonitoringTemplate {
   /** The data source type the template needs. */
-  sourceType: 'prometheus' | 'uptime';
+  sourceType: 'prometheus' | 'uptime' | 'demo';
   queries: TemplateQuery[];
   dashboards: TemplateDashboard[];
   alerts: TemplateAlert[];
@@ -186,4 +187,4 @@ export const UPTIME: MonitoringTemplate = {
   ],
 };
 
-export const MONITORING: Record<string, MonitoringTemplate> = { servers: SERVERS, uptime: UPTIME };
+export const MONITORING: Record<string, MonitoringTemplate> = { servers: SERVERS, uptime: UPTIME, demo: DEMO };

@@ -112,11 +112,11 @@ export function applyFiltersToSpec(spec: QuerySpec, filters: DashboardFilter[], 
 const PLACEHOLDER = /\{\{\s*([a-z][a-z0-9_]{0,40}(?:\.[a-z]{1,20})?)\s*\}\}/g;
 
 /** How a data source writes bound parameters: $1, $2 for PostgreSQL; ? for MySQL and SQLite. */
-export type ParamStyle = 'postgres' | 'mysql' | 'sqlite';
+export type ParamStyle = 'postgres' | 'mysql' | 'sqlite' | 'mssql';
 
 /** The parameter style for a data source type. Anything unknown gets PostgreSQL's. */
 export function paramStyle(type: string | undefined): ParamStyle {
-  return type === 'mysql' || type === 'sqlite' ? type : 'postgres';
+  return type === 'mysql' || type === 'sqlite' || type === 'mssql' ? type : 'postgres';
 }
 
 /**
@@ -134,7 +134,8 @@ export function bindSqlFilters(
   const bound: unknown[] = [];
   const bind = (v: unknown) => {
     bound.push(v);
-    return dialect === 'postgres' ? `$${bound.length}` : '?';
+    if (dialect === 'postgres') return `$${bound.length}`;
+    return dialect === 'mssql' ? `@p${bound.length}` : '?';
   };
   const byName = (name: string): { f: DashboardFilter; part: 'list' | 'set' | 'from' | 'to' } | null => {
     const exact = filters.find((f) => f.id === name);

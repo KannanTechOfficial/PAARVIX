@@ -46,7 +46,7 @@ export interface HistoryItem {
 export interface RunBody { datasourceId: string; kind: QueryKind; spec?: QuerySpec; sql?: string; prom?: PromQueryOptions; time?: string }
 
 /** Sources whose connector runs SQL. Spreadsheets stay builder-only until DuckDB arrives. */
-export const SQL_SOURCES = new Set(['postgres', 'mysql']);
+export const SQL_SOURCES = new Set(['postgres', 'mysql', 'mssql']);
 
 @Injectable({ providedIn: 'root' })
 export class QueriesApiService {

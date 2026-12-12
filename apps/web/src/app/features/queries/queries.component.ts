@@ -151,7 +151,7 @@ export class QueriesComponent implements OnInit {
 
   readonly sqlPreview = computed(() => {
     const s = this.spec();
-    return s ? describeSql(s, this.source()?.type === 'mysql' ? 'mysql' : 'postgres') : '';
+    return s ? describeSql(s, this.source()?.type === 'mysql' ? 'mysql' : this.source()?.type === 'mssql' ? 'mssql' : 'postgres') : '';
   });
 
   readonly canRun = computed(() => !!this.sourceId() && (this.mode() === 'promql' ? !!this.promExpr().trim() : this.mode() === 'sql' ? !!this.sql().trim() : !!this.table()));

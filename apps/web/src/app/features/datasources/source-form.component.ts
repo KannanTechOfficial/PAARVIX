@@ -11,20 +11,22 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ACCEPT, fileProblem, sendForm, serverMessage, type UploadKind } from './upload.util';
 
-type Kind = 'excel' | 'csv' | 'gsheet' | 'mysql' | 'postgres' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime';
+type Kind = 'excel' | 'csv' | 'gsheet' | 'mysql' | 'postgres' | 'mssql' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime' | 'demo';
 
-const KINDS: Kind[] = ['excel', 'csv', 'gsheet', 'mysql', 'postgres', 'sqlite', 'rest', 'json', 'prometheus', 'uptime'];
+const KINDS: Kind[] = ['excel', 'csv', 'gsheet', 'mysql', 'postgres', 'mssql', 'sqlite', 'rest', 'json', 'prometheus', 'uptime', 'demo'];
 const REQUIRED: Record<Kind, string[]> = {
   excel: ['name'],
   csv: ['name'],
   gsheet: ['name', 'link'],
   mysql: ['name', 'host', 'database', 'user'],
   postgres: ['name', 'host', 'database', 'user'],
+  mssql: ['name', 'host', 'database', 'user'],
   sqlite: ['name'],
   rest: ['name', 'url'],
   json: ['name', 'data'],
   prometheus: ['name', 'url'],
   uptime: ['name'],
+  demo: ['name'],
 };
 // The server refuses anything under 15 minutes; 0 means "do not refresh by itself".
 const SYNC_CHOICES = [0, 15, 30, 60, 360, 1440];
@@ -193,6 +195,35 @@ function parseHeaders(text: string): Record<string, string> | null {
         @case ('uptime') {
           <p class="hint">{{ 'datasources.uptimeHint' | translate }}</p>
         }
+        @case ('demo') {
+          <p class="hint">{{ 'datasources.demoHint' | translate }}</p>
+          <div class="pair">
+            <label>{{ 'datasources.demoSeed' | translate }}
+              <input formControlName="seed" type="number" inputmode="numeric" min="0" /></label>
+            <label>{{ 'datasources.demoSeries' | translate }}
+              <input formControlName="series" type="number" inputmode="numeric" min="1" max="10" /></label>
+          </div>
+        }
+        @case ('mssql') {
+          <p class="hint">{{ 'datasources.mssqlHint' | translate }}</p>
+          <label>{{ 'datasources.host' | translate }}
+            <input formControlName="host" autocomplete="off" spellcheck="false" [attr.aria-required]="true" /></label>
+          <div class="pair">
+            <label>{{ 'datasources.port' | translate }}
+              <input formControlName="port" type="number" inputmode="numeric" /></label>
+            <label>{{ 'datasources.mssqlInstance' | translate }}
+              <input formControlName="instance" autocomplete="off" spellcheck="false" placeholder="SQLEXPRESS" aria-describedby="mssql-instance-hint" /></label>
+          </div>
+          <p class="hint" id="mssql-instance-hint">{{ 'datasources.mssqlInstanceHint' | translate }}</p>
+          <label>{{ 'datasources.database' | translate }}
+            <input formControlName="database" autocomplete="off" [attr.aria-required]="true" /></label>
+          <label>{{ 'datasources.user' | translate }}
+            <input formControlName="user" autocomplete="off" [attr.aria-required]="true" /></label>
+          <label>{{ 'datasources.password' | translate }}
+            <input formControlName="password" type="password" autocomplete="new-password" /></label>
+          <label class="check"><input formControlName="encrypt" type="checkbox" /> {{ 'datasources.mssqlEncrypt' | translate }}</label>
+          <label class="check"><input formControlName="trustServerCertificate" type="checkbox" /> {{ 'datasources.mssqlTrust' | translate }}</label>
+        }
         @case ('json') {
           <label>{{ 'datasources.jsonData' | translate }}
             <textarea formControlName="data" rows="8" autocomplete="off" spellcheck="false" [attr.aria-required]="true" placeholder='[{ "department": "CSE", "students": 120 }]'></textarea></label>
@@ -306,6 +337,11 @@ export class SourceFormComponent implements OnInit {
     user: [''],
     password: [''],
     ssl: [false],
+    instance: [''],
+    encrypt: [true],
+    trustServerCertificate: [false],
+    seed: [1 as number | null],
+    series: [3 as number | null],
     sqliteMode: ['upload' as 'upload' | 'path'],
     path: [''],
     url: [''],
@@ -352,7 +388,7 @@ export class SourceFormComponent implements OnInit {
     this.form.controls.password.reset();
     this.form.controls.serviceAccount.reset();
     this.form.controls.authSecret.reset();
-    if (k === 'mysql' || k === 'postgres') this.form.controls.port.setValue(k === 'mysql' ? 3306 : 5432);
+    if (k === 'mysql' || k === 'postgres' || k === 'mssql') this.form.controls.port.setValue(k === 'mysql' ? 3306 : k === 'mssql' ? 1433 : 5432);
     for (const [key, ctl] of Object.entries(this.form.controls)) {
       // Replace, not add: rules left from another source type must never block this one.
       ctl.setValidators(REQUIRED[k].includes(key) ? Validators.required : null);
@@ -389,6 +425,18 @@ export class SourceFormComponent implements OnInit {
         };
       case 'uptime':
         return {};
+      case 'demo':
+        return { seed: v.seed ?? 1, series: v.series ?? 3 };
+      case 'mssql':
+        return {
+          host: v.host.trim(),
+          ...(v.instance.trim() ? { instance: v.instance.trim() } : { port: v.port ?? undefined }),
+          database: v.database.trim(),
+          user: v.user.trim(),
+          password: v.password,
+          encrypt: v.encrypt,
+          trustServerCertificate: v.trustServerCertificate,
+        };
       case 'rest': {
         const headers = parseHeaders(v.headers);
         if (!headers) return null;
