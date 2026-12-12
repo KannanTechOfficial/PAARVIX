@@ -14,7 +14,10 @@ import {
   type QuerySpec, emptyDashboardConfig, isEmbedAllowed, isSafeImageSrc, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
 import { applyFiltersToSpec, bindPromFilters, bindSqlFilters, cleanFilterConfig, cleanFilterValues, paramStyle } from './filters';
-import { DEFAULT_TIME_RANGE, REFRESH_CHOICES, TIME_KEY, autoStepMs, resolveTimeRange } from '@paarvix/shared';
+import {
+  DEFAULT_TIME_RANGE, DEFAULT_TIME_ZONE, REFRESH_CHOICES, TIME_KEY, TZ_KEY, type TimeOptions, autoStepMs, dashboardLinksSchema, isTimeZone,
+  panelLinksSchema, refineOptions, resolveTimeRange, timeSettingsSchema, zodMessage,
+} from '@paarvix/shared';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
@@ -108,7 +111,19 @@ function cleanTime(t: unknown): DashboardConfig['time'] {
   const out: NonNullable<DashboardConfig['time']> = {};
   if (typeof r['default'] === 'string' && resolveTimeRange(r['default'])) out.default = r['default'];
   if (typeof r['refresh'] === 'string' && (REFRESH_CHOICES as readonly string[]).includes(r['refresh'])) out.refresh = r['refresh'];
+  const zone = timeSettingsSchema.safeParse({ timezone: r['timezone'] || undefined, weekStart: r['weekStart'] || undefined });
+  if (!zone.success) throw new BadRequestException(zodMessage('The time zone or week start', zone.error));
+  if (zone.data.timezone) out.timezone = zone.data.timezone;
+  if (zone.data.weekStart) out.weekStart = zone.data.weekStart as NonNullable<DashboardConfig['time']>['weekStart'];
   return out;
+}
+
+/** The zone and week start a dashboard's calendar ranges use. "browser" (or none) takes the viewer's zone, sent as $tz. */
+export function timeOptionsOf(time: DashboardConfig['time'], rawFilters: unknown): TimeOptions {
+  const raw = rawFilters && typeof rawFilters === 'object' ? (rawFilters as Record<string, unknown>)[TZ_KEY] : undefined;
+  const sent = Array.isArray(raw) && typeof raw[0] === 'string' && isTimeZone(raw[0]) ? raw[0] : undefined;
+  const zone = time?.timezone && time.timezone !== 'browser' ? time.timezone : sent ?? DEFAULT_TIME_ZONE;
+  return { timeZone: zone, weekStart: time?.weekStart };
 }
 
 @Injectable()
@@ -298,7 +313,9 @@ export class DashboardsService {
     const sections: DashboardSection[] = [];
     for (const s of c.sections ?? []) {
       if (typeof s?.id !== 'string' || !/^[\w-]{1,40}$/.test(s.id) || sections.some((x) => x.id === s.id)) throw new BadRequestException('Each section needs a unique id');
-      sections.push({ id: s.id, title: text(s.title, 60).trim() });
+      const section: DashboardSection = { id: s.id, title: text(s.title, 60).trim() };
+      if (typeof s.repeat === 'string' && s.repeat) section.repeat = s.repeat;
+      sections.push(section);
     }
     if (sections.length > MAX_SECTIONS) throw new BadRequestException(`A dashboard can have at most ${MAX_SECTIONS} sections`);
     const ids = new Set<string>();
@@ -321,6 +338,14 @@ export class DashboardsService {
         x: p.x, y: p.y, w: p.w, h: p.h,
         viz: cleanViz(p.viz, text(p.title, 100) || p.id, embedDomains),
       };
+      const description = text(p.description, 500).trim();
+      if (description) panel.description = description;
+      if (p.transparent === true) panel.transparent = true;
+      if (p.links !== undefined && p.links !== null) {
+        const links = panelLinksSchema.safeParse(p.links);
+        if (!links.success) throw new BadRequestException(zodMessage(`A link on panel "${panel.title || p.id}"`, links.error));
+        if (links.data.length) panel.links = links.data;
+      }
       if (needsQuery(p.viz.type)) {
         if (typeof p.queryId !== 'string' || !p.queryId) throw new BadRequestException(`Panel "${panel.title || p.id}" needs a saved query`);
         panel.queryId = p.queryId;
@@ -332,6 +357,18 @@ export class DashboardsService {
       if (p.viz.repeat && !filters.some((f) => f.id === p.viz.repeat && f.type === 'select' && f.multiple)) {
         throw new BadRequestException(`Panel "${p.title || p.id}" repeats for a filter that is not a multi-choice dropdown`);
       }
+    }
+    for (const s of sections) {
+      if (s.repeat && !filters.some((f) => f.id === s.repeat && f.type === 'select' && f.multiple)) {
+        throw new BadRequestException(`Section "${s.title || s.id}" repeats for a filter that is not a multi-choice dropdown`);
+      }
+    }
+    await this.cleanSourcePickers(filters, user);
+    let links: DashboardConfig['links'];
+    if (c.links !== undefined && c.links !== null) {
+      const parsed = dashboardLinksSchema.safeParse(c.links);
+      if (!parsed.success) throw new BadRequestException(zodMessage('A dashboard link', parsed.error));
+      if (parsed.data.length) links = parsed.data as DashboardConfig['links'];
     }
     const queryIds = [...new Set([...panels.map((p) => p.queryId), ...filters.map((f) => f.optionsQueryId)].filter((q): q is string => !!q))];
     const queries = await this.prisma.query.findMany({ where: { id: { in: queryIds } } });
@@ -345,7 +382,24 @@ export class DashboardsService {
     }
     // Stored at the current version: missing roles and sections are filled in the same way the viewer does.
     const time = cleanTime(c.time);
-    return upgradeDashboardConfig({ schemaVersion: 2, sections, panels, filters, ...(time && { time }) });
+    return upgradeDashboardConfig({ schemaVersion: 2, sections, panels, filters, ...(time && { time }), ...(links && { links }) });
+  }
+
+  /**
+   * Data source pickers may offer only sources of their type that the saving person may use. With no list
+   * (a new picker, or an imported file) every such source is offered.
+   */
+  private async cleanSourcePickers(filters: DashboardFilter[], user: AuthUser) {
+    const pickers = filters.filter((f) => f.type === 'datasource');
+    if (!pickers.length) return;
+    const usable = await this.datasources.findAll(user);
+    for (const f of pickers) {
+      const ofType = usable.filter((d) => d.type === f.sourceType).map((d) => d.id);
+      if (f.options?.some((id) => !ofType.includes(id))) throw new BadRequestException(`Filter "${f.label}" offers a data source you cannot use, or one of another type`);
+      if (!f.options?.length) f.options = ofType.slice(0, 50);
+      if (!f.options.length) throw new BadRequestException(`Filter "${f.label}": there is no ${f.sourceType} data source you can use`);
+      if (f.defaultValue?.length && !f.options.includes(f.defaultValue[0])) f.defaultValue = undefined;
+    }
   }
 
   async create(input: DashboardInput, user: AuthUser) {
@@ -424,7 +478,7 @@ export class DashboardsService {
     const role = this.previewRole(caller, asRoleId);
     const d = await this.load(id);
     if (!d || isTemplate(d) || !this.visible(d, user, role, await this.folderMap())) throw new NotFoundException('Dashboard not found');
-    return this.runPanel(d.config, panelId, user, rawFilters);
+    return this.runPanel(d.config, panelId, user, rawFilters, d.title);
   }
 
   /** Choices for a query-driven dropdown, narrowed by the filters it depends on. Row rules apply as for panels. */
@@ -433,30 +487,36 @@ export class DashboardsService {
     const role = this.previewRole(caller, asRoleId);
     const d = await this.load(id);
     if (!d || isTemplate(d) || !this.visible(d, user, role, await this.folderMap())) throw new NotFoundException('Dashboard not found');
-    return this.runFilterOptions(d.config, filterId, user, rawFilters);
+    return this.runFilterOptions(d.config, filterId, user, rawFilters, d.title);
   }
 
   /** Also used by share links: the caller has already decided who `user` is and that the dashboard may be seen. */
-  async runPanel(rawConfig: unknown, panelId: string, user: AuthUser, rawFilters?: unknown) {
+  async runPanel(rawConfig: unknown, panelId: string, user: AuthUser, rawFilters?: unknown, dashboardName = '') {
     const cfg = upgradeDashboardConfig(rawConfig as DashboardConfig);
     const panel = cfg.panels.find((p) => p.id === panelId);
     if (!panel?.queryId) throw new NotFoundException('Panel not found');
     const values = cleanFilterValues(rawFilters, cfg.filters);
     const started = Date.now();
-    const time = { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: Math.round((panel.w / DASHBOARD_COLUMNS) * 1200) };
+    const time = { ...this.timeOf(rawFilters, cfg.time), widthPx: Math.round((panel.w / DASHBOARD_COLUMNS) * 1200), dashboardName };
     const result = await this.runSaved(panel.queryId, user, cfg.filters, values, time);
     return { ...result, durationMs: Date.now() - started, ranAt: new Date().toISOString() };
   }
 
-  async runFilterOptions(rawConfig: unknown, filterId: string, user: AuthUser, rawFilters?: unknown) {
+  async runFilterOptions(rawConfig: unknown, filterId: string, user: AuthUser, rawFilters?: unknown, dashboardName = '') {
     const cfg = upgradeDashboardConfig(rawConfig as DashboardConfig);
     const filter = cfg.filters.find((f) => f.id === filterId);
     if (!filter) throw new NotFoundException('Filter not found');
-    if (!filter.optionsQueryId) return { options: filter.options ?? [] };
+    if (filter.type === 'datasource') {
+      // Names only, of the sources the author chose; the viewer needs no access of their own.
+      const rows = await this.prisma.datasource.findMany({ where: { id: { in: filter.options ?? [] } }, select: { id: true, name: true } });
+      const ids = (filter.options ?? []).filter((id) => rows.some((r) => r.id === id));
+      return { options: ids, labels: Object.fromEntries(rows.map((r) => [r.id, r.name])) };
+    }
+    if (!filter.optionsQueryId) return { options: refineOptions(filter.options ?? [], undefined, filter.sort) };
     // Only the parents' values narrow the choices; the filter's own value and unrelated ones do not.
     const parents = cfg.filters.filter((f) => filter.dependsOn?.includes(f.id));
     const values = cleanFilterValues(rawFilters, parents);
-    const result = await this.runSaved(filter.optionsQueryId, user, parents, values, { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: 1000 });
+    const result = await this.runSaved(filter.optionsQueryId, user, parents, values, { ...this.timeOf(rawFilters, cfg.time), widthPx: 1000, dashboardName });
     const first = result.fields[0];
     const seen = new Set<string>();
     for (const row of result.rows) {
@@ -465,38 +525,47 @@ export class DashboardsService {
       seen.add(v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
       if (seen.size >= MAX_FILTER_OPTIONS) break;
     }
-    return { options: [...seen] };
+    return { options: refineOptions([...seen], filter.regex, filter.sort) };
   }
 
   /** Every value reaches the database as a bound parameter, and row rules are added by the data source service. */
   /** The dashboard time range sent with a panel request (as filter key $time), else the dashboard's default, else the last hour. */
-  private timeOf(rawFilters: unknown, fallback?: string): { from: number; to: number } {
+  private timeOf(rawFilters: unknown, time?: DashboardConfig['time']): { from: number; to: number } {
     const raw = rawFilters && typeof rawFilters === 'object' ? (rawFilters as Record<string, unknown>)[TIME_KEY] : undefined;
     const given = Array.isArray(raw) && typeof raw[0] === 'string' ? raw[0] : undefined;
-    if (given !== undefined && !resolveTimeRange(given)) throw new BadRequestException('The time range is not valid');
-    return resolveTimeRange(given) ?? resolveTimeRange(fallback) ?? resolveTimeRange(DEFAULT_TIME_RANGE)!;
+    const opts = timeOptionsOf(time, rawFilters);
+    const now = Date.now();
+    if (given !== undefined && !resolveTimeRange(given, now, opts)) throw new BadRequestException('The time range is not valid');
+    return resolveTimeRange(given, now, opts) ?? resolveTimeRange(time?.default, now, opts) ?? resolveTimeRange(DEFAULT_TIME_RANGE)!;
   }
 
   private async runSaved(
-    queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues, time: { from: number; to: number; widthPx: number },
+    queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues,
+    time: { from: number; to: number; widthPx: number; dashboardName?: string },
   ) {
     const q = await this.prisma.query.findUnique({ where: { id: queryId }, include: { datasource: { select: { type: true } } } });
     if (!q) throw new NotFoundException('The saved query behind this panel was deleted');
     const ctx = toSecurityContext(user);
+    // A data source picker of this query's type runs it on the chosen source. The choice was checked against the
+    // author's list in cleanFilterValues, and that source's own row rules apply through the SecurityContext.
+    const picker = filters.find((f) => f.type === 'datasource' && f.sourceType === q.datasource.type && values[f.id]?.length);
+    const datasourceId = picker ? values[picker.id][0] : q.datasourceId;
+    const extras = { widthPx: time.widthPx, builtins: { dashboardName: time.dashboardName ?? '', userName: user.name, userLogin: user.email } };
+    const range = { from: time.from, to: time.to };
     if (q.kind === 'promql') {
       const stepMs = autoStepMs(time.to - time.from, time.widthPx);
-      const expr = bindPromFilters(q.sql ?? '', filters, values, stepMs);
-      return this.datasources.promql(q.datasourceId, expr, q.querySpec, { from: time.from, to: time.to, stepMs }, ctx);
+      const expr = bindPromFilters(q.sql ?? '', filters, values, stepMs, false, range, extras);
+      return this.datasources.promql(datasourceId, expr, q.querySpec, { from: time.from, to: time.to, stepMs }, ctx);
     }
     if (q.kind === 'sql') {
-      const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.datasource.type), false, time);
-      return this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
+      const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.datasource.type), false, range, extras);
+      return this.datasources.query(datasourceId, bound.sql, bound.values, ctx);
     }
     let spec = q.querySpec as unknown as QuerySpec;
-    if (filters.some((f) => f.column && values[f.id]?.length)) {
-      const table = (await this.datasources.schema(q.datasourceId, ctx)).find((t) => t.name === spec.table);
+    if (filters.some((f) => (f.column || f.type === 'adhoc') && values[f.id]?.length)) {
+      const table = (await this.datasources.schema(datasourceId, ctx)).find((t) => t.name === spec.table);
       spec = applyFiltersToSpec(spec, filters, values, table?.columns.map((c) => c.name) ?? []);
     }
-    return this.datasources.data(q.datasourceId, spec, ctx);
+    return this.datasources.data(datasourceId, spec, ctx);
   }
 }

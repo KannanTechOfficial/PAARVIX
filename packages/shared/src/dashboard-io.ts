@@ -49,6 +49,10 @@ const panelSchema = z.object({
   viz: z.looseObject({ type: z.enum(PANEL_VIZ_TYPES as [string, ...string[]]) }),
   role: z.enum(PANEL_ROLES as [string, ...string[]]).optional(),
   section: z.string().max(64).optional(),
+  // Header links, description and background are checked in full by the server when the dashboard is saved.
+  description: shortText(500).optional(),
+  transparent: z.boolean().optional(),
+  links: z.array(z.looseObject({ title: shortText(100), url: shortText(2000) })).max(10).optional(),
   x: z.int().min(0).max(100),
   y: z.int().min(0).max(10_000),
   w: z.int().min(1).max(100),
@@ -64,10 +68,13 @@ const filterSchema = z.looseObject({
 
 export const dashboardFileConfigSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]),
-  sections: z.array(z.object({ id: z.string().min(1).max(64), title: shortText(120) })).max(MAX_SECTIONS).optional(),
+  sections: z.array(z.object({ id: z.string().min(1).max(64), title: shortText(120), repeat: shortText(30).optional() })).max(MAX_SECTIONS).optional(),
   panels: z.array(panelSchema).max(MAX_PANELS),
   filters: z.array(filterSchema).max(MAX_FILTERS).optional(),
-  time: z.object({ default: shortText(40).optional(), refresh: shortText(10).optional() }).optional(),
+  time: z.object({
+    default: shortText(40).optional(), refresh: shortText(10).optional(), timezone: shortText(64).optional(), weekStart: shortText(10).optional(),
+  }).optional(),
+  links: z.array(z.looseObject({ kind: shortText(20), title: shortText(100) })).max(20).optional(),
 });
 
 export const dashboardFileEntrySchema = z.object({

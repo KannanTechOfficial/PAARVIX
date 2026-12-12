@@ -288,12 +288,12 @@ export class ShareService {
   async panelData(token: string, panelId: string, rawFilters: unknown, ip: string, parent: string | null | undefined, key: string | undefined) {
     const link = await this.open(token, ip, parent);
     this.assertUnlocked(link, key);
-    return this.dashboards.runPanel(link.dashboard.config, panelId, await this.scopeUser(link), rawFilters);
+    return this.dashboards.runPanel(link.dashboard.config, panelId, await this.scopeUser(link), rawFilters, link.dashboard.title);
   }
 
   async filterOptions(token: string, filterId: string, rawFilters: unknown, ip: string, parent: string | null | undefined, key: string | undefined) {
     const link = await this.open(token, ip, parent);
     this.assertUnlocked(link, key);
-    return this.dashboards.runFilterOptions(link.dashboard.config, filterId, await this.scopeUser(link), rawFilters);
+    return this.dashboards.runFilterOptions(link.dashboard.config, filterId, await this.scopeUser(link), rawFilters, link.dashboard.title);
   }
 }

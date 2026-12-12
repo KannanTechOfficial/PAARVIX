@@ -28,6 +28,13 @@ export class DashboardsIoController {
     return this.io.export(user, body ?? {});
   }
 
+  @Post('export/yaml')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('dashboards:write')
+  exportYaml(@Body() body: ExportOptions, @CurrentUser() user: AuthUser) {
+    return this.io.exportYaml(user, body ?? {});
+  }
+
   @Post('preview')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('dashboards:write')

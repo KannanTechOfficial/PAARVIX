@@ -16,6 +16,7 @@ import { DashboardsService } from '../dashboards/dashboards.service';
 import { DatasourcesService } from '../datasources/datasources.service';
 import { QueriesService, type QueryKind } from '../queries/queries.service';
 import type { AuthUser } from '../access/auth-user';
+import { parseDashboardText, toDashboardYaml } from './yaml-file';
 
 export interface ExportOptions {
   /** Dashboard ids. Ignored when all is true. */
@@ -85,7 +86,7 @@ export class DashboardsIoService {
 
   private read(text: unknown): DashboardDocument {
     try {
-      return readDashboardDocument(text);
+      return readDashboardDocument(typeof text === 'string' ? parseDashboardText(text) : text);
     } catch (e) {
       if (e instanceof DashboardFileError) throw new BadRequestException(e.message);
       throw e;
@@ -170,6 +171,11 @@ export class DashboardsIoService {
       const filters = (c.filters ?? []).map((f) => {
         const { optionsQueryId, ...rest } = f;
         const r = optionsQueryId ? queryRefs.get(optionsQueryId) : undefined;
+        // A data source picker's choices are this server's ids: the importing server offers its own sources of that type.
+        if (rest.type === 'datasource') {
+          delete rest.options;
+          delete rest.defaultValue;
+        }
         return { ...rest, ...(r && { optionsQueryId: r }) };
       });
       return {
@@ -182,6 +188,7 @@ export class DashboardsIoService {
           panels,
           filters,
           ...(c.time && { time: c.time }),
+          ...(c.links?.length && { links: c.links }),
         },
       };
     });
@@ -198,6 +205,12 @@ export class DashboardsIoService {
     // The file must import again: check it with the same schema import uses.
     const checked = this.read(doc) as DashboardDocument;
     return { ...checked, warnings };
+  }
+
+  /** The same file as YAML text, which is easier to read and review in Git. */
+  async exportYaml(user: AuthUser, opts: ExportOptions): Promise<{ text: string; warnings: string[] }> {
+    const { warnings, ...doc } = await this.export(user, opts);
+    return { text: toDashboardYaml(doc), warnings };
   }
 
   // ---------- import ----------
