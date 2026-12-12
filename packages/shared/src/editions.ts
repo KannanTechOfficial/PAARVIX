@@ -49,6 +49,7 @@ export const FEATURES = {
   'dashboards.io': { edition: 'community', label: 'Dashboards as code: export and import dashboards as JSON, one or all at once', built: true },
   'dashboards.playlists': { edition: 'community', label: 'Playlists and TV/kiosk mode: rotate dashboards full screen, by dashboard, tag or folder', built: true },
   'datasources.influxClickhouse': { edition: 'community', label: 'InfluxDB (1, 2 and 3) and ClickHouse sources, with SQL and InfluxQL editors', built: true },
+  'dashboards.snapshots': { edition: 'community', label: 'Snapshots: a frozen copy of a dashboard and its data, opened through a share link', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

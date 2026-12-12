@@ -83,6 +83,17 @@ export const routes: Routes = [
         loadComponent: () => import('./features/playlists/playlists.component').then((m) => m.PlaylistsComponent),
       },
       {
+        path: 'snapshots',
+        canActivate: [permissionGuard('dashboards:read')],
+        loadComponent: () => import('./features/snapshots/snapshots.component').then((m) => m.SnapshotsComponent),
+      },
+      {
+        // A frozen copy of a dashboard. The server checks the person may open the dashboard it came from.
+        path: 'snapshots/:id',
+        canActivate: [permissionGuard('dashboards:read')],
+        loadComponent: () => import('./features/snapshots/snapshot-view.component').then((m) => m.SnapshotViewComponent),
+      },
+      {
         path: 'dashboards/student-portfolio',
         loadComponent: () =>
           import('./features/college/student-portfolio/student-portfolio.component').then(

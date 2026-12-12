@@ -5,6 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +20,18 @@ import { FilterBarComponent, type OptionsLoader } from '../filters/filter-bar.co
 import { filterParams } from '../filters/filter-text';
 import { DashboardCanvasComponent } from '../viewer/dashboard-canvas.component';
 
+/** Filter values a snapshot was taken with, as short "Label: a, b" lines. The time range is shown as given. */
+export function snapshotFilterText(filters: DashboardFilter[], values: FilterValues): string[] {
+  const out: string[] = [];
+  const time = values['$time']?.[0];
+  if (time) out.push(time);
+  for (const f of filters) {
+    const v = values[f.id];
+    if (v?.length) out.push(`${f.label || f.id}: ${v.join(', ')}`);
+  }
+  return out;
+}
+
 const keyStore = (token: string) => `paarvix-share-key:${token.slice(0, 12)}`;
 
 /** A dashboard opened through a share link: read-only, no sign-in, no menu. */
@@ -26,7 +39,7 @@ const keyStore = (token: string) => `paarvix-share-key:${token.slice(0, 12)}`;
   selector: 'pvx-share-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, TranslatePipe, IconComponent, FilterBarComponent, DashboardCanvasComponent],
+  imports: [FormsModule, DatePipe, TranslatePipe, IconComponent, FilterBarComponent, DashboardCanvasComponent],
   template: `
     <div class="page" [class.framed]="framed">
       @if (error()) {
@@ -48,13 +61,29 @@ const keyStore = (token: string) => `paarvix-share-key:${token.slice(0, 12)}`;
             <h1>{{ d.title }}</h1>
             @if (d.description) { <p>{{ d.description }}</p> }
           </div>
-          <button type="button" class="pvx-btn icon-only" (click)="refresh()" [attr.aria-label]="'dashboards.refresh' | translate"><pvx-icon name="refresh" [size]="18" /></button>
+          @if (!d.snapshot) {
+            <button type="button" class="pvx-btn icon-only" (click)="refresh()" [attr.aria-label]="'dashboards.refresh' | translate"><pvx-icon name="refresh" [size]="18" /></button>
+          }
         </header>
-        @if (filters().length) {
-          <pvx-filter-bar [filters]="filters()" [values]="filterValues()" [loader]="loadOptions" (changed)="setFilters($event)" (reset)="resetFilters()" />
+        @if (d.snapshot; as snap) {
+          <p class="pvx-note snap" role="note">
+            <pvx-icon name="lock" [size]="16" />
+            <span>{{ 'snapshots.frozenAt' | translate: { date: (snap.createdAt | date: 'dd-MM-yyyy HH:mm') } }}
+              @if (snap.name) { · {{ snap.name }} }
+              @if (snap.expiresAt) { · {{ 'snapshots.endsOn' | translate: { date: (snap.expiresAt | date: 'dd-MM-yyyy HH:mm') } }} }</span>
+          </p>
+          @if (snapFilters().length) {
+            <p class="snap-filters">{{ 'snapshots.filtersUsed' | translate }}: {{ snapFilters().join(' · ') }}</p>
+          }
+          <pvx-dashboard-canvas [dashboardId]="'share'" [config]="d.config" [filters]="snap.filters" [frozen]="snap.panels" />
+          <footer class="foot">{{ 'snapshots.readOnly' | translate }}</footer>
+        } @else {
+          @if (filters().length) {
+            <pvx-filter-bar [filters]="filters()" [values]="filterValues()" [loader]="loadOptions" (changed)="setFilters($event)" (reset)="resetFilters()" />
+          }
+          <pvx-dashboard-canvas [dashboardId]="'share'" [config]="d.config" [refreshKey]="refreshKey()" [filters]="filterValues()" [share]="access()" (refresh)="refresh()" />
+          <footer class="foot">{{ 'share.readOnly' | translate }}</footer>
         }
-        <pvx-dashboard-canvas [dashboardId]="'share'" [config]="d.config" [refreshKey]="refreshKey()" [filters]="filterValues()" [share]="access()" (refresh)="refresh()" />
-        <footer class="foot">{{ 'share.readOnly' | translate }}</footer>
       } @else {
         <p class="centre">{{ 'common.loading' | translate }}</p>
       }
@@ -70,6 +99,8 @@ const keyStore = (token: string) => `paarvix-share-key:${token.slice(0, 12)}`;
     .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
     .head p { margin: 4px 0 0; color: var(--pvx-text-muted); }
     .org { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--pvx-text-muted); }
+    .snap { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+    .snap-filters { margin: 0 0 12px; font-size: 13px; color: var(--pvx-text-muted); }
     .foot { margin-top: 24px; font-size: 12px; color: var(--pvx-text-faint); text-align: center; }
   `],
 })
@@ -96,6 +127,8 @@ export class ShareViewComponent implements OnInit {
     return q ? filterValuesFromParams((k) => q.getAll(k), this.filters()) : {};
   });
   readonly filterValues = computed(() => effectiveFilterValues(this.filters(), this.givenFilters()));
+  /** A snapshot's filter values as "Label: a, b", for reading only. */
+  readonly snapFilters = computed(() => snapshotFilterText(this.filters(), this.dash()?.snapshot?.filters ?? {}));
   readonly loadOptions: OptionsLoader = (filterId, parents) => this.api.filterOptions(this.access(), filterId, parents);
 
   ngOnInit() {

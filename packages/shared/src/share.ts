@@ -29,6 +29,8 @@ export interface ShareLinkView {
   creator: { id: string; name: string };
   /** The first characters of the token, so links can be told apart. The full token is shown only once. */
   tokenStart: string;
+  /** Set when the link opens a snapshot (frozen data) rather than the live dashboard. */
+  snapshotId: string | null;
   /** Only in the reply that creates the link. */
   token?: string;
 }

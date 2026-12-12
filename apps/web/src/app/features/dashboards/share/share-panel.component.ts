@@ -11,6 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import type { ShareLinkView, ShareScope } from '@paarvix/shared';
 import { DashboardsApiService } from '../../../core/services/dashboards-api.service';
+import { SnapshotsApiService } from '../../../core/services/snapshots-api.service';
 import { type Role, errorText } from '../../../core/services/admin-api.service';
 import { IconComponent } from '../../../core/ui/icon.component';
 
@@ -31,7 +32,7 @@ const DAY = 86_400_000;
         <h2>{{ 'share.title' | translate }}</h2>
         <button type="button" class="pvx-btn small ghost" (click)="closed.emit()" [attr.aria-label]="'common.cancel' | translate"><pvx-icon name="close" [size]="16" /></button>
       </div>
-      <p class="hint">{{ 'share.hint' | translate }}</p>
+      <p class="hint">{{ (snapshotId() ? 'snapshots.linkHint' : 'share.hint') | translate }}</p>
       @if (error()) { <p class="pvx-note error" role="alert">{{ error() }}</p> }
 
       @if (made(); as m) {
@@ -54,12 +55,14 @@ const DAY = 86_400_000;
       <form class="form" (ngSubmit)="create()">
         <label class="pvx-field"><span>{{ 'share.label' | translate }}</span>
           <input class="pvx-input" name="label" [(ngModel)]="label" maxlength="80" [placeholder]="'share.labelHint' | translate" /></label>
+        @if (!snapshotId()) {
         <label class="pvx-field"><span>{{ 'share.runAs' | translate }}</span>
           <select class="pvx-select" name="scope" [(ngModel)]="scopeChoice">
             <option value="creator">{{ 'share.asMe' | translate }}</option>
             @for (r of roles(); track r.id) { <option [value]="'role:' + r.id">{{ 'share.asRole' | translate: { role: r.name } }}</option> }
           </select>
           <small>{{ 'share.runAsHint' | translate }}</small></label>
+        }
         <label class="pvx-field"><span>{{ 'share.password' | translate }}</span>
           <input class="pvx-input" name="password" type="password" autocomplete="new-password" [(ngModel)]="password" maxlength="200"
             [placeholder]="'share.passwordHint' | translate" /></label>
@@ -125,9 +128,12 @@ export class SharePanelComponent implements OnInit {
   readonly dashboardId = input.required<string>();
   readonly title = input('');
   readonly roles = input<Role[]>([]);
+  /** Set: the links open this snapshot (frozen data) instead of the live dashboard, so there is no "run as" choice. */
+  readonly snapshotId = input<string | null>(null);
   readonly closed = output<void>();
 
   private readonly api = inject(DashboardsApiService);
+  private readonly snapshots = inject(SnapshotsApiService);
   private readonly t = inject(TranslateService);
 
   readonly links = signal<ShareLinkView[]>([]);
@@ -147,7 +153,8 @@ export class SharePanelComponent implements OnInit {
   }
 
   private load() {
-    this.api.shares(this.dashboardId()).subscribe({ next: (l) => this.links.set(l), error: (e) => this.error.set(errorText(e)) });
+    const sid = this.snapshotId();
+    (sid ? this.snapshots.links(sid) : this.api.shares(this.dashboardId())).subscribe({ next: (l) => this.links.set(l), error: (e) => this.error.set(errorText(e)) });
   }
 
   url(token: string) {
@@ -175,14 +182,16 @@ export class SharePanelComponent implements OnInit {
     this.error.set('');
     const scope: ShareScope = this.scopeChoice.startsWith('role:') ? 'role' : 'creator';
     const days = Number(this.expiry);
-    this.api.createShare(this.dashboardId(), {
+    const sid = this.snapshotId();
+    const body = {
       label: this.label.trim(),
       scope,
       roleId: scope === 'role' ? this.scopeChoice.slice(5) : null,
       password: this.password || undefined,
       expiresAt: days > 0 ? new Date(Date.now() + days * DAY).toISOString() : null,
       allowedDomains: this.sites.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean),
-    }).subscribe({
+    };
+    (sid ? this.snapshots.createLink(sid, body) : this.api.createShare(this.dashboardId(), body)).subscribe({
       next: (l) => {
         this.busy.set(false);
         this.made.set(l);
@@ -199,7 +208,8 @@ export class SharePanelComponent implements OnInit {
 
   revoke(l: ShareLinkView) {
     if (!confirm(this.t.instant('share.confirmRevoke', { name: l.label || l.tokenStart }))) return;
-    this.api.revokeShare(this.dashboardId(), l.id).subscribe({
+    const sid = this.snapshotId();
+    (sid ? this.snapshots.revokeLink(sid, l.id) : this.api.revokeShare(this.dashboardId(), l.id)).subscribe({
       next: () => {
         if (this.made()?.id === l.id) this.made.set(null);
         this.load();

@@ -18,6 +18,7 @@
     "dashboards.io",
     "dashboards.organize",
     "dashboards.playlists",
-    "datasources.influxClickhouse"
+    "datasources.influxClickhouse",
+    "dashboards.snapshots"
   ]
 }

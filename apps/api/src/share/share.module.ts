@@ -14,5 +14,6 @@ import { ShareService } from './share.service';
   imports: [DashboardsModule],
   controllers: [ShareAdminController, SharePublicController],
   providers: [ShareService],
+  exports: [ShareService],
 })
 export class ShareModule {}

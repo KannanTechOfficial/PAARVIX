@@ -10,7 +10,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
-  type DashboardPanel, type DataLink, type FilterValues, type FooterCalc, type LinkContext, type PanelRole, type TableColumn, TIME_VIZ_TYPES,
+  type DashboardPanel, type DataLink, type FilterValues, type FooterCalc, type LinkContext, type PanelRole, type SnapshotPanelData, type TableColumn,
+  TIME_VIZ_TYPES,
   fillLink, isEmbedAllowed, isSafeImageSrc, mapValue, toneFor,
 } from '@paarvix/shared';
 import { Router } from '@angular/router';
@@ -53,6 +54,8 @@ export class ViewerPanelComponent implements OnChanges {
   readonly filters = input<FilterValues>({});
   /** Set on a share page: data comes through the link. */
   readonly share = input<ShareAccess | null>(null);
+  /** Set for a snapshot: the rows kept when it was taken. Nothing is loaded. */
+  readonly frozen = input<SnapshotPanelData | null>(null);
   /** Phone: a detail table opens full screen in a sheet. */
   readonly openDetail = output<{ panel: DashboardPanel; data: PanelData }>();
   readonly loaded = output<PanelData>();
@@ -107,12 +110,27 @@ export class ViewerPanelComponent implements OnChanges {
 
   ngOnChanges() {
     const p = this.panel();
-    const key = `${this.dashboardId()}|${p.id}|${p.queryId}|${this.asRole()}|${this.refreshKey()}|${JSON.stringify(this.filters())}|${this.share()?.key ?? ''}`;
+    const key = `${this.dashboardId()}|${p.id}|${p.queryId}|${this.asRole()}|${this.refreshKey()}|${JSON.stringify(this.filters())}|${this.share()?.key ?? ''}|${this.frozen() ? 'frozen' : ''}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.sub?.unsubscribe();
     if (p.viz.type === 'iframe') this.embeds.ensure();
     if (p.viz.type === 'text' || p.viz.type === 'image' || p.viz.type === 'iframe' || p.viz.type === 'dashlist' || !p.queryId) return;
+    const frozen = this.frozen();
+    if (frozen) {
+      this.loading.set(false);
+      if (frozen.warning === 'error') {
+        this.result.set(null);
+        this.error.set(frozen.error || this.t.instant('snapshots.noData'));
+        return;
+      }
+      const r: PanelData = { fields: frozen.fields, rows: frozen.rows, truncated: frozen.truncated, timeSeries: frozen.timeSeries, ranAt: frozen.ranAt, durationMs: frozen.durationMs };
+      this.error.set('');
+      this.result.set(r);
+      this.loaded.emit(r);
+      this.counted = true;
+      return;
+    }
     this.loading.set(!this.result());
     this.error.set('');
     this.sub = this.data.load(this.dashboardId(), p.id, this.asRole(), this.filters(), this.share()).subscribe({

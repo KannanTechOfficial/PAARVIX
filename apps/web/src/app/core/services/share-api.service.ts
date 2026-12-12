@@ -7,7 +7,7 @@
 
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import type { DashboardConfig, FilterValues } from '@paarvix/shared';
+import type { DashboardConfig, FilterValues, SnapshotPanelData } from '@paarvix/shared';
 import type { PanelResult } from './dashboards-api.service';
 
 /** How a share page reaches the server: the token, the password key once given, and the framing site if any. */
@@ -20,7 +20,19 @@ export interface ShareAccess {
 
 export type SharedDashboard =
   | { needsPassword: true }
-  | { needsPassword: false; title: string; description: string | null; config: DashboardConfig; updatedAt: string; expiresAt: string | null };
+  | {
+      needsPassword: false; title: string; description: string | null; config: DashboardConfig; updatedAt: string; expiresAt: string | null;
+      /** Set when the link opens a snapshot: frozen rows, nothing is queried. */
+      snapshot?: SharedSnapshot;
+    };
+
+export interface SharedSnapshot {
+  name: string;
+  createdAt: string;
+  expiresAt: string | null;
+  filters: FilterValues;
+  panels: Record<string, SnapshotPanelData>;
+}
 
 /** The site showing this page in a frame. Null when not framed. The server checks it against the link's list. */
 export function framingParent(): string | null {

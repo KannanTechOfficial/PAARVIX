@@ -35,21 +35,21 @@
       @if (s.headlines.length) {
         <div class="headlines" [style.--n]="s.headlines.length">
           @for (p of s.headlines; track keyOf(p); let i = $index) {
-            <pvx-viewer-panel [style.--i]="i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" />
+            <pvx-viewer-panel [style.--i]="i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [frozen]="frozenFor(p)" />
           }
         </div>
       }
 
       @if (s.notes.length) {
         <div class="notes">
-          @for (p of s.notes; track keyOf(p)) { <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [share]="share()" /> }
+          @for (p of s.notes; track keyOf(p)) { <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [share]="share()" [frozen]="frozenFor(p)" /> }
         </div>
       }
 
       @if (s.stories.length) {
         <div class="stories" [class.pair]="s.stories.length > 1">
           @for (p of s.stories; track keyOf(p); let i = $index) {
-            <pvx-viewer-panel [style.--i]="s.headlines.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" />
+            <pvx-viewer-panel [style.--i]="s.headlines.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [frozen]="frozenFor(p)" />
           }
         </div>
       }
@@ -57,7 +57,7 @@
       @if (s.supporting.length) {
         <div class="supporting" [class.strip]="phone() && s.supporting.length > 1">
           @for (p of s.supporting; track keyOf(p); let i = $index) {
-            <pvx-viewer-panel [style.--i]="s.headlines.length + s.stories.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" />
+            <pvx-viewer-panel [style.--i]="s.headlines.length + s.stories.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [frozen]="frozenFor(p)" />
           }
         </div>
       }
@@ -65,7 +65,7 @@
       @if (s.details.length) {
         <div class="details">
           @for (p of s.details; track keyOf(p)) {
-            <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()"
+            <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [frozen]="frozenFor(p)"
               (openDetail)="openSheet($event)" />
           }
         </div>
