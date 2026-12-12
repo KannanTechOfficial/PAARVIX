@@ -23,6 +23,7 @@
 .err { color: var(--pvx-danger); font-size: 13px; }
 .hint { font-size: 12px; color: var(--pvx-warn-text); margin-bottom: 8px; max-width: 70ch; }
 .offline { margin-top: 8px; font-size: 12px; color: var(--pvx-warn-text); }
+.cached { margin-top: 8px; font-size: 12px; color: var(--pvx-text-muted); }
 
 .toggle {
   display: inline-flex; padding: 6px; border: 0; border-radius: 6px; background: none;

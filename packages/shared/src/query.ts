@@ -58,4 +58,8 @@ export interface QueryResult {
   truncated: boolean;
   /** Set when the first column is time and every other column is one series (Prometheus range queries). */
   timeSeries?: boolean;
+  /** True when the rows came from the query cache instead of the source. */
+  fromCache?: boolean;
+  /** With fromCache: when the source was actually asked, as an ISO time. */
+  cachedAt?: string;
 }

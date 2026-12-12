@@ -267,7 +267,21 @@
     "mssqlTrust": "Trust the server certificate (only for a self-signed certificate on your own network)",
     "demoHint": "Sample data made up by Paarvix itself: time series, server metrics, service states, logs and a year of sales. Nothing to connect. The same seed always gives the same numbers.",
     "demoSeed": "Seed",
-    "demoSeries": "Lines in random_walk"
+    "demoSeries": "Lines in random_walk",
+    "cache": {
+      "label": "Keep results for",
+      "help": "Panels on this source reuse an answer for this long instead of asking the source again. Each person still sees only the rows they are allowed to see.",
+      "ttl": {
+        "0": "Off (always fresh)",
+        "30": "30 seconds",
+        "60": "1 minute",
+        "300": "5 minutes",
+        "900": "15 minutes",
+        "3600": "1 hour"
+      },
+      "saved": "Saved. Results from this source are now kept for a while.",
+      "savedOff": "Saved. Every panel now asks this source each time."
+    }
   },
   "admin": {
     "actions": "Actions",
@@ -480,6 +494,14 @@
         "testSent": "Test email sent. Check the inbox.",
         "fromEnv": "Using the SMTP settings from the server's .env file. Saving here replaces them.",
         "notSet": "Email is not set up yet, so alerts cannot be sent."
+      },
+      "cache": {
+        "title": "Query cache",
+        "hint": "Dashboards reuse recent answers from sources that have a keep time set on the Data sources page. Clear the cache to make every panel ask its source again.",
+        "usage": "{{entries}} results kept, {{used}} MB of {{max}} MB",
+        "disabled": "The query cache is turned off on this server (PAARVIX_QUERY_CACHE_MB=0).",
+        "clear": "Clear cache",
+        "cleared": "Cache cleared: {{count}} results removed."
       }
     },
     "rules": {
@@ -786,7 +808,10 @@
       "working": "Preparing…",
       "note": "Only the rows you can see.",
       "dashboardPng": "Download the dashboard as a picture"
-    }
+    },
+    "noCache": "Always fresh",
+    "noCacheHint": "Ask the source every time, even if it keeps results for a while.",
+    "fromCache": "Saved answer from {{time}}"
   },
   "account": {
     "title": "Your account",

@@ -5,6 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
+import type { QueryCacheStats } from '@paarvix/shared';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 
@@ -149,4 +150,6 @@ export class AdminApiService {
   settings() { return this.http.get<AppSettings>('/api/settings'); }
   saveSettings(body: { org?: Partial<OrgSettings>; theme?: Partial<ThemeTokens>; security?: Partial<SecuritySettings>; embeds?: EmbedSettings }) { return this.http.patch<AppSettings>('/api/settings', body); }
   resetTheme() { return this.http.post<AppSettings>('/api/settings/theme/reset', {}); }
+  cacheStats() { return this.http.get<QueryCacheStats>('/api/cache'); }
+  clearCache() { return this.http.delete<{ cleared: number }>('/api/cache'); }
 }

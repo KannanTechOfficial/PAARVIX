@@ -52,6 +52,8 @@ export const FEATURES = {
   'dashboards.snapshots': { edition: 'community', label: 'Snapshots: a frozen copy of a dashboard and its data, opened through a share link', built: true },
   'datasources.mssql': { edition: 'community', label: 'Microsoft SQL Server and Azure SQL sources: read-only SQL, query builder, TLS', built: true },
   'datasources.demo': { edition: 'community', label: 'Demo data source: repeatable sample time series, logs, states, server metrics and sales, with a showcase template', built: true },
+  'queries.cache': { edition: 'community', label: 'Query result cache: per-source keep time, per-panel opt-out, safe with row rules', built: true },
+  'monitoring.self': { edition: 'community', label: 'Paarvix monitors itself: Prometheus /metrics, health and readiness checks', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

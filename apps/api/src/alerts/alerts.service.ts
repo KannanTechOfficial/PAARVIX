@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { type QuerySpec, autoStepMs, resolveTimeRange } from '@paarvix/shared';
 import { bindPromFilters } from '../dashboards/filters';
 import type { AlertRule } from '@prisma/client';
@@ -15,6 +15,7 @@ import { DatasourcesService } from '../datasources/datasources.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { nextCron, parseCron } from './cron';
 import { EMAIL, html, MailerService } from './mailer.service';
+import { MetricsService } from '../metrics/metrics.service';
 
 const CONDITIONS = ['threshold', 'change', 'nodata'] as const;
 const OPERATORS = ['gt', 'lt', 'eq'] as const;
@@ -66,6 +67,7 @@ export class AlertsService {
     private readonly datasources: DatasourcesService,
     private readonly roles: RolesService,
     private readonly mailer: MailerService,
+    @Optional() private readonly metrics?: MetricsService,
   ) {}
 
   // ---------- rules ----------
@@ -284,6 +286,7 @@ export class AlertsService {
       // One history entry per new problem, not one per run.
       if (rule.state !== 'error' || rule.lastError !== message) await this.event(rule.id, 'error', null, message);
       await this.prisma.alertRule.update({ where: { id: rule.id }, data: { state: 'error', lastError: message.slice(0, 500), lastRunAt: now } });
+      this.metrics?.alertEvaluations.inc({ outcome: 'error' });
       return { state: 'error', value: null, message, emailed: [] };
     }
 
@@ -323,6 +326,7 @@ export class AlertsService {
       where: { id: rule.id },
       data: { state, lastValue: value, lastRunAt: now, lastNotifiedAt: notifiedAt, lastError, pendingSince },
     });
+    this.metrics?.alertEvaluations.inc({ outcome: state });
     return { state, value, message, emailed };
   }
 }

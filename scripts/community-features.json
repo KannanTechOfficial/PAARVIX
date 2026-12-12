@@ -21,6 +21,8 @@
     "datasources.influxClickhouse",
     "dashboards.snapshots",
     "datasources.mssql",
-    "datasources.demo"
+    "datasources.demo",
+    "queries.cache",
+    "monitoring.self"
   ]
 }

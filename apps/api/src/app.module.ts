@@ -28,6 +28,8 @@ import { AlertsModule } from './alerts/alerts.module';
 import { UptimeModule } from './uptime/uptime.module';
 import { PlaylistsModule } from './playlists/playlists.module';
 import { SnapshotsModule } from './snapshots/snapshots.module';
+import { MetricsModule } from './metrics/metrics.module';
+import { QueryCacheModule } from './cache/query-cache.module';
 
 @Module({
   imports: [
@@ -36,6 +38,8 @@ import { SnapshotsModule } from './snapshots/snapshots.module';
       envFilePath: '../../.env',
     }),
     PrismaModule,
+    MetricsModule,
+    QueryCacheModule,
     LicenseModule,
     ExtensionsModule,
     AccessModule,

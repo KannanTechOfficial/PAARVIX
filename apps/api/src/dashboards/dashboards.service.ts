@@ -14,6 +14,7 @@ import {
   type QuerySpec, emptyDashboardConfig, isEmbedAllowed, isSafeImageSrc, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
 import { applyFiltersToSpec, bindPromFilters, bindSqlFilters, cleanFilterConfig, cleanFilterValues, paramStyle } from './filters';
+import { snapLiveRange } from '../cache/time-window';
 import { DEFAULT_TIME_RANGE, REFRESH_CHOICES, TIME_KEY, autoStepMs, resolveTimeRange } from '@paarvix/shared';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -320,6 +321,7 @@ export class DashboardsService {
         section: p.section,
         x: p.x, y: p.y, w: p.w, h: p.h,
         viz: cleanViz(p.viz, text(p.title, 100) || p.id, embedDomains),
+        ...(p.noCache === true && { noCache: true }),
       };
       if (needsQuery(p.viz.type)) {
         if (typeof p.queryId !== 'string' || !p.queryId) throw new BadRequestException(`Panel "${panel.title || p.id}" needs a saved query`);
@@ -444,8 +446,9 @@ export class DashboardsService {
     const values = cleanFilterValues(rawFilters, cfg.filters);
     const started = Date.now();
     const time = { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: Math.round((panel.w / DASHBOARD_COLUMNS) * 1200) };
-    const result = await this.runSaved(panel.queryId, user, cfg.filters, values, time);
-    return { ...result, durationMs: Date.now() - started, ranAt: new Date().toISOString() };
+    const result = await this.runSaved(panel.queryId, user, cfg.filters, values, time, !panel.noCache);
+    // From the cache, "updated" is when the source was actually asked, not now.
+    return { ...result, durationMs: Date.now() - started, ranAt: result.cachedAt ?? new Date().toISOString() };
   }
 
   async runFilterOptions(rawConfig: unknown, filterId: string, user: AuthUser, rawFilters?: unknown) {
@@ -456,7 +459,7 @@ export class DashboardsService {
     // Only the parents' values narrow the choices; the filter's own value and unrelated ones do not.
     const parents = cfg.filters.filter((f) => filter.dependsOn?.includes(f.id));
     const values = cleanFilterValues(rawFilters, parents);
-    const result = await this.runSaved(filter.optionsQueryId, user, parents, values, { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: 1000 });
+    const result = await this.runSaved(filter.optionsQueryId, user, parents, values, { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: 1000 }, true);
     const first = result.fields[0];
     const seen = new Set<string>();
     for (const row of result.rows) {
@@ -478,25 +481,29 @@ export class DashboardsService {
   }
 
   private async runSaved(
-    queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues, time: { from: number; to: number; widthPx: number },
+    queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues, rawTime: { from: number; to: number; widthPx: number },
+    useCache: boolean,
   ) {
-    const q = await this.prisma.query.findUnique({ where: { id: queryId }, include: { datasource: { select: { type: true } } } });
+    const q = await this.prisma.query.findUnique({ where: { id: queryId }, include: { datasource: { select: { type: true, cacheTtlSeconds: true } } } });
     if (!q) throw new NotFoundException('The saved query behind this panel was deleted');
     const ctx = toSecurityContext(user);
+    const ttl = useCache ? q.datasource.cacheTtlSeconds : 0;
+    const time = snapLiveRange(rawTime, ttl);
+    const opts = { cache: ttl > 0 };
     if (q.kind === 'promql') {
       const stepMs = autoStepMs(time.to - time.from, time.widthPx);
       const expr = bindPromFilters(q.sql ?? '', filters, values, stepMs);
-      return this.datasources.promql(q.datasourceId, expr, q.querySpec, { from: time.from, to: time.to, stepMs }, ctx);
+      return this.datasources.promql(q.datasourceId, expr, q.querySpec, { from: time.from, to: time.to, stepMs }, ctx, opts);
     }
     if (q.kind === 'sql') {
       const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.datasource.type), false, time);
-      return this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
+      return this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx, opts);
     }
     let spec = q.querySpec as unknown as QuerySpec;
     if (filters.some((f) => f.column && values[f.id]?.length)) {
       const table = (await this.datasources.schema(q.datasourceId, ctx)).find((t) => t.name === spec.table);
       spec = applyFiltersToSpec(spec, filters, values, table?.columns.map((c) => c.name) ?? []);
     }
-    return this.datasources.data(q.datasourceId, spec, ctx, { from: time.from, to: time.to, stepMs: autoStepMs(time.to - time.from, time.widthPx) });
+    return this.datasources.data(q.datasourceId, spec, ctx, opts, { from: time.from, to: time.to, stepMs: autoStepMs(time.to - time.from, time.widthPx) });
   }
 }

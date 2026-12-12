@@ -227,6 +227,12 @@
                   </select>
                   @if (!savedQueries().length) { <small><a routerLink="/queries">{{ 'dashboards.makeQuery' | translate }}</a></small> }
                 </label>
+                <div class="pvx-field">
+                  <label class="pvx-check"><input type="checkbox" [checked]="!!s.panel.noCache" [attr.aria-describedby]="'nocache-' + s.panel.id"
+                    (change)="updatePanel(s.panel.id, { noCache: $any($event.target).checked || undefined })" />
+                    <span>{{ 'dashboards.noCache' | translate }}</span></label>
+                  <small [id]="'nocache-' + s.panel.id">{{ 'dashboards.noCacheHint' | translate }}</small>
+                </div>
                 @if (s.panel.viz.type !== 'table') {
                   <label class="pvx-field"><span>{{ 'dashboards.valueColumn' | translate }}</span>
                     <input class="pvx-input" [ngModel]="s.panel.viz.value" (ngModelChange)="updatePanel(s.panel.id, {}, { value: $event })"

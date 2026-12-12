@@ -82,7 +82,7 @@ export class QueriesService {
         // Sources whose rows follow time (demo data) get the editor's range; others ignore it.
         const range = resolveTimeRange(input.time);
         if (!range) throw new BadRequestException('The time range is not valid');
-        result = await this.datasources.data(q.datasourceId, q.spec as QuerySpec, ctx, { ...range, stepMs: autoStepMs(range.to - range.from, 1000) });
+        result = await this.datasources.data(q.datasourceId, q.spec as QuerySpec, ctx, undefined, { ...range, stepMs: autoStepMs(range.to - range.from, 1000) });
       }
       const durationMs = Date.now() - started;
       await this.remember(user.id, q, result.rows.length, durationMs, null);
