@@ -114,17 +114,30 @@
               <button type="button" class="pvx-btn small" (click)="addSection()"><pvx-icon name="plus" [size]="16" />{{ 'dashboards.addSection' | translate }}</button>
             </div>
           </fieldset>
-          <fieldset>
-            <legend>{{ 'dashboards.whoCanView' | translate }}</legend>
-            <p class="hint">{{ 'dashboards.whoHint' | translate }}</p>
-            <div class="role-list">
-              @for (r of roles(); track r.id) {
-                <label class="pvx-check"><input type="checkbox" [checked]="roleIds.has(r.id)" (change)="toggleRole(r.id, $any($event.target).checked)" />
-                  <span>{{ r.name }}</span></label>
+          @if (dashboard()?.canManage) {
+            <fieldset>
+              <legend>{{ 'dashboards.whoCanView' | translate }}</legend>
+              <p class="hint">{{ 'dashboards.whoHint' | translate }}</p>
+              <div class="role-list">
+                @for (r of roles(); track r.id) {
+                  <label class="pvx-check"><input type="checkbox" [checked]="roleIds.has(r.id)" (change)="toggleRole(r.id, $any($event.target).checked)" />
+                    <span>{{ r.name }}</span></label>
+                }
+              </div>
+              @if (teams().length) {
+                <p class="hint">{{ 'teams.viewTeams' | translate }}</p>
+                <div class="role-list">
+                  @for (t of teams(); track t.id) {
+                    <label class="pvx-check"><input type="checkbox" [checked]="teamIds.has(t.id)" (change)="toggleTeam(t.id, $any($event.target).checked)" />
+                      <span>{{ t.name }}</span></label>
+                  }
+                </div>
               }
-            </div>
-          </fieldset>
-          <button type="button" class="pvx-btn danger small" (click)="deleteDashboard()">{{ 'dashboards.delete' | translate }}</button>
+            </fieldset>
+          }
+          @if (dashboard()?.canDelete !== false) {
+            <button type="button" class="pvx-btn danger small" (click)="deleteDashboard()">{{ 'dashboards.delete' | translate }}</button>
+          }
         </section>
       }
 

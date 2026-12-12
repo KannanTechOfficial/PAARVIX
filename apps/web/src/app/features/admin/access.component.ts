@@ -41,6 +41,7 @@ import { AdminApiService, type AccessMatrix, type RowRule, errorText } from '../
               <thead><tr>
                 <th scope="col">{{ 'admin.access.source' | translate }}</th>
                 @for (r of m.roles; track r.id) { <th scope="col" class="c">{{ r.name }}</th> }
+                @for (t of m.teams ?? []; track t.id) { <th scope="col" class="c team">{{ 'admin.access.teamColumn' | translate: { team: t.name } }}</th> }
               </tr></thead>
               <tbody>
                 @for (s of m.sources; track s.id) {
@@ -59,6 +60,15 @@ import { AdminApiService, type AccessMatrix, type RowRule, errorText } from '../
                             <span class="pvx-sr-only">{{ 'admin.access.allow' | translate: { role: r.name, source: s.name } }}</span>
                           </label>
                         }
+                      </td>
+                    }
+                    @for (t of m.teams ?? []; track t.id) {
+                      <td class="c">
+                        <label class="pvx-check box">
+                          <input type="checkbox" [checked]="(s.teamIds ?? []).includes(t.id)" [disabled]="busy()"
+                            (change)="toggleTeam(s.id, t.id, $any($event.target).checked)" />
+                          <span class="pvx-sr-only">{{ 'admin.access.allowTeam' | translate: { team: t.name, source: s.name } }}</span>
+                        </label>
                       </td>
                     }
                   </tr>
@@ -131,6 +141,7 @@ import { AdminApiService, type AccessMatrix, type RowRule, errorText } from '../
     .pvx-note { margin-bottom: 16px; }
     .pvx-empty .pvx-btn { margin-top: 16px; }
     th.c, td.c { text-align: center; }
+    th.team { font-style: italic; }
     th.src { text-align: left; background: none; font-size: 14px; color: var(--pvx-text); padding: 10px 16px; border-bottom: 1px solid var(--pvx-border); }
     th.src span { display: block; font-size: 12px; font-weight: 400; color: var(--pvx-text-muted); }
     tr:last-child th.src { border-bottom: 0; }
@@ -212,6 +223,30 @@ export class AccessComponent implements OnInit {
         this.loadRules();
       },
       error: (e) => this.error.set(errorText(e)),
+    });
+  }
+
+  /** Teams open a source to their members; members still need a role that may run queries. */
+  toggleTeam(sourceId: string, teamId: string, on: boolean) {
+    const m = this.matrix();
+    const source = m?.sources.find((s) => s.id === sourceId);
+    if (!m || !source) return;
+    const current = source.teamIds ?? [];
+    const teamIds = on ? [...new Set([...current, teamId])] : current.filter((t) => t !== teamId);
+    this.busy.set(true);
+    this.api.setAccess(sourceId, source.roleIds, teamIds).subscribe({
+      next: () => {
+        this.matrix.set({ ...m, sources: m.sources.map((s) => (s.id === sourceId ? { ...s, teamIds } : s)) });
+        this.busy.set(false);
+        this.error.set('');
+        this.notice.set(this.t.instant('admin.access.saved', { source: source.name }));
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.notice.set('');
+        this.error.set(errorText(e));
+        this.matrix.set({ ...m });
+      },
     });
   }
 

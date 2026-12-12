@@ -21,6 +21,8 @@ export const ADMIN: NavItem[] = [
   { path: '/datasources', label: 'nav.datasources', icon: 'datasources', permission: 'datasources:read' },
   { path: '/admin/users', label: 'nav.users', icon: 'users', permission: 'users:read' },
   { path: '/admin/roles', label: 'nav.roles', icon: 'roles', permission: 'roles:read' },
+  // teams:page: people who manage teams, and team admins (see AuthService.can).
+  { path: '/admin/teams', label: 'nav.teams', icon: 'users', permission: 'teams:page' },
   { path: '/admin/access', label: 'nav.access', icon: 'access', permission: 'datasources:access' },
   { path: '/admin/plugins', label: 'nav.plugins', icon: 'plugins', permission: 'plugins:read' },
   { path: '/admin/settings', label: 'nav.settings', icon: 'settings', permission: 'settings:write' },

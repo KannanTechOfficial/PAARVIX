@@ -139,6 +139,7 @@ export class CommandPaletteComponent implements OnInit, AfterViewInit {
     if (this.auth.can('dashboards:write')) list.push({ id: 'new-dashboard', label: tr('palette.newDashboard'), group: actions, icon: 'plus', run: this.go('/dashboards', { new: '1' }) });
     if (this.auth.can('dashboards:write')) list.push({ id: 'new-playlist', label: tr('palette.newPlaylist'), group: actions, icon: 'plus', run: this.go('/playlists', { new: '1' }) });
     if (this.auth.can('dashboards:write')) list.push({ id: 'import-dashboard', label: tr('palette.importDashboard'), group: actions, icon: 'up', run: this.go('/dashboards/import') });
+    if (this.auth.can('teams:write')) list.push({ id: 'new-team', label: tr('palette.newTeam'), group: actions, icon: 'plus', run: this.go('/admin/teams') });
     if (this.auth.can('datasources:query')) list.push({ id: 'new-query', label: tr('palette.newQuery'), group: actions, icon: 'plus', run: this.go('/queries', { new: '1' }) });
     list.push({
       id: 'theme', label: tr(this.theme.theme() === 'dark' ? 'palette.themeLight' : 'palette.themeDark'), group: actions,

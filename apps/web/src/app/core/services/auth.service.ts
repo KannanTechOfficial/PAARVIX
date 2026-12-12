@@ -11,6 +11,9 @@ import { Router } from '@angular/router';
 import { Observable, catchError, finalize, map, of, shareReplay, switchMap, tap } from 'rxjs';
 import { clearPanelCache } from './panel-data.service';
 
+/** Not a real permission: "may open the Teams page" (team managers and team admins). */
+export const TEAMS_PAGE = 'teams:page';
+
 export interface User {
   id: string;
   email: string;
@@ -29,6 +32,9 @@ export interface User {
   twoFactorEnabled: boolean;
   /** The organisation requires two-step sign-in for admins and this person has not set it up yet. */
   mustEnrolTwoFactor?: boolean;
+  /** Teams the person is in, and the ones they are an admin of. */
+  teamIds?: string[];
+  teamAdminIds?: string[];
 }
 
 interface AuthResponse {
@@ -91,6 +97,8 @@ export class AuthService {
   /** The API decides; this only chooses what to show. */
   can(permission: string): boolean {
     const u = this._user();
+    // The Teams page is also for team admins, who need no role permission to manage their own team.
+    if (permission === TEAMS_PAGE) return !!u && !u.locked && (this.can('teams:read') || this.can('teams:write') || !!u.teamAdminIds?.length);
     return !!u && (u.isSuperAdmin || u.permissions.includes(permission));
   }
 

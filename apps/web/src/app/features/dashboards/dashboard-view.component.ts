@@ -143,6 +143,8 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   readonly refreshKey = signal(0);
   readonly asRole = signal<string | null>(null);
   readonly roles = signal<Role[]>([]);
+  readonly teams = signal<{ id: string; name: string }[]>([]);
+  teamIds = new Set<string>();
   readonly people = signal<AdminUser[]>([]);
   readonly savedQueries = signal<SavedQuery[]>([]);
 
@@ -367,6 +369,8 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.title = d.title;
     this.description = d.description ?? '';
     this.roleIds = new Set(d.roleIds ?? []);
+    this.teamIds = new Set(d.teamIds ?? []);
+    if (d.canManage && !this.teams().length) this.admin.teams().subscribe({ next: (t) => this.teams.set(t), error: () => undefined });
     const cfg = upgradeDashboardConfig(d.config);
     this.sections.set(cfg.sections.map((s) => ({ ...s })));
     this.items.set(cfg.panels.map((p) => ({ x: p.x, y: p.y, cols: p.w, rows: p.h, panel: { ...p, viz: { ...p.viz } } })));
@@ -538,6 +542,11 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.record();
   }
 
+  toggleTeam(id: string, on: boolean) {
+    if (on) this.teamIds.add(id);
+    else this.teamIds.delete(id);
+  }
+
   toggleRole(id: string, on: boolean) {
     if (on) this.roleIds.add(id);
     else this.roleIds.delete(id);
@@ -555,7 +564,9 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
       ...(this.editShowTime() && { time: this.timeConfig() ?? {} }),
     };
     this.saving.set(true);
-    this.api.save(d.id, { title: this.title.trim(), description: this.description.trim(), config, roleIds: [...this.roleIds], version: d.version }).subscribe({
+    this.api.save(d.id, { title: this.title.trim(), description: this.description.trim(), config, version: d.version,
+      // Who may view is sent only by folder admins; editors save without touching it.
+      ...(d.canManage ? { roleIds: [...this.roleIds], teamIds: [...this.teamIds] } : {}) }).subscribe({
       next: (saved) => {
         this.dashboard.set(saved);
         this.saving.set(false);

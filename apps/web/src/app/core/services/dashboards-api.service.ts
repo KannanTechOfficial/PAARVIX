@@ -8,7 +8,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import type {
-  DashboardConfig, DashboardDocument, FilterValues, ImportPreview, ImportRequest, ImportResult, QueryResult, ShareLinkInput, ShareLinkView,
+  DashboardConfig, DashboardDocument, FolderGrant, FolderLevel, FilterValues, ImportPreview, ImportRequest, ImportResult, QueryResult, ShareLinkInput, ShareLinkView,
 } from '@paarvix/shared';
 
 export interface DashboardItem {
@@ -23,7 +23,12 @@ export interface DashboardItem {
   updatedAt: string;
   creator: { id: string; name: string };
   roleIds?: string[];
+  /** Teams that may view; only sent to people who may change it. */
+  teamIds?: string[];
   canEdit: boolean;
+  /** May change who can view. */
+  canManage?: boolean;
+  canDelete?: boolean;
   folderId: string | null;
   tags: string[];
   starred: boolean;
@@ -36,7 +41,15 @@ export interface FolderItem {
   dashboardCount: number;
   /** Only sent to people who may change it. */
   roleIds?: string[];
+  /** The caller's level here; null when shown only because it leads to a dashboard they may open. */
+  access?: FolderLevel | null;
+  canDelete?: boolean;
+  /** The full access list, only for folder admins. */
+  permissions?: NamedGrant[];
 }
+
+/** A folder grant with a name to show. */
+export interface NamedGrant extends FolderGrant { name: string; detail?: string }
 
 /** Where stars were kept in the browser before they moved to the server. */
 const LOCAL_STARS_KEY = 'pvx.favouriteDashboards';
@@ -64,8 +77,8 @@ export class DashboardsApiService {
   get(id: string, asRole?: string | null) {
     return this.http.get<DashboardItem>(`/api/dashboards/${encodeURIComponent(id)}`, { params: this.params(asRole) });
   }
-  create(body: { title: string; description?: string; roleIds?: string[]; folderId?: string | null; tags?: string[] }) { return this.http.post<DashboardItem>('/api/dashboards', body); }
-  save(id: string, body: { title?: string; description?: string; config?: DashboardConfig; roleIds?: string[]; version: number }) {
+  create(body: { title: string; description?: string; roleIds?: string[]; teamIds?: string[]; folderId?: string | null; tags?: string[] }) { return this.http.post<DashboardItem>('/api/dashboards', body); }
+  save(id: string, body: { title?: string; description?: string; config?: DashboardConfig; roleIds?: string[]; teamIds?: string[]; version: number }) {
     return this.http.put<DashboardItem>(`/api/dashboards/${encodeURIComponent(id)}`, body);
   }
   remove(id: string) { return this.http.delete(`/api/dashboards/${encodeURIComponent(id)}`); }
@@ -76,8 +89,8 @@ export class DashboardsApiService {
     return this.http.post<{ options: string[] }>(`/api/dashboards/${encodeURIComponent(id)}/filters/${encodeURIComponent(filterId)}/options`, { filters: filters ?? {} }, { params: this.params(asRole) });
   }
   folders() { return this.http.get<FolderItem[]>('/api/folders'); }
-  createFolder(body: { name: string; parentId?: string | null; roleIds?: string[] }) { return this.http.post<FolderItem>('/api/folders', body); }
-  updateFolder(id: string, body: { name?: string; parentId?: string | null; roleIds?: string[] }) {
+  createFolder(body: { name: string; parentId?: string | null; roleIds?: string[]; permissions?: FolderGrant[] }) { return this.http.post<FolderItem>('/api/folders', body); }
+  updateFolder(id: string, body: { name?: string; parentId?: string | null; roleIds?: string[]; permissions?: FolderGrant[] }) {
     return this.http.patch<FolderItem>(`/api/folders/${encodeURIComponent(id)}`, body);
   }
   /** moveTo: where the contents go ("root" for the top level); leave it out for an empty folder. */
