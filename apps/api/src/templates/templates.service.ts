@@ -104,6 +104,11 @@ export class TemplatesService {
       source = (await this.prisma.datasource.findFirst({ where: { type: 'uptime' } }))
         ?? (await this.prisma.datasource.create({ data: { name: 'Website checks', type: 'uptime', config: {}, createdBy: user.id } }));
     }
+    // Demo data needs no setup: the first demo source is used, or one is made with the default seed.
+    if (t.sourceType === 'demo' && source?.type !== 'demo') {
+      source = (await this.prisma.datasource.findFirst({ where: { type: 'demo' }, orderBy: { createdAt: 'asc' } }))
+        ?? (await this.prisma.datasource.create({ data: { name: 'Demo data', type: 'demo', config: { seed: 1, series: 3 }, createdBy: user.id } }));
+    }
     if (!source || source.type !== t.sourceType) throw new BadRequestException(t.sourceType === 'prometheus' ? 'Choose a Prometheus data source' : 'Choose a data source');
     await this.removeMonitoring(key);
 

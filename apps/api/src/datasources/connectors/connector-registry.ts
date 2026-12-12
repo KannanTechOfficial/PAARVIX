@@ -8,6 +8,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Connector } from './connector';
 import { importedConnector } from './imported.connector';
+import { demoConnector } from './demo.connector';
+import { MssqlConnector } from './mssql.connector';
 import { MysqlConnector } from './mysql.connector';
 import { PostgresConnector } from './postgres.connector';
 import { restConnector } from './rest.connector';
@@ -22,9 +24,9 @@ import { TableStore } from '../import/table-store';
 export class ConnectorRegistry {
   private readonly connectors = new Map<string, Connector>();
 
-  constructor(postgres: PostgresConnector, mysql: MysqlConnector, sqlite: SqliteConnector, store: TableStore, uptime: UptimeConnector) {
+  constructor(postgres: PostgresConnector, mysql: MysqlConnector, sqlite: SqliteConnector, store: TableStore, uptime: UptimeConnector, mssql: MssqlConnector) {
     const imported = (['excel', 'gsheet', 'csv'] as const).map((t) => importedConnector(store, t));
-    for (const c of [postgres, mysql, sqlite, ...imported, restConnector('rest'), restConnector('json'), prometheusConnector, uptime, clickhouseConnector, influxdbConnector]) {
+    for (const c of [postgres, mysql, sqlite, ...imported, restConnector('rest'), restConnector('json'), prometheusConnector, uptime, clickhouseConnector, influxdbConnector, mssql, demoConnector]) {
       this.connectors.set(c.type, c);
     }
   }

@@ -9,7 +9,7 @@ import { BadRequestException } from '@nestjs/common';
 import { placeholder } from './param-style';
 import type { ColumnSchema, Filter, QueryResult, QuerySpec, SecurityContext, TableSchema } from '@paarvix/shared';
 
-export type Dialect = 'postgres' | 'mysql' | 'sqlite' | 'clickhouse';
+export type Dialect = 'postgres' | 'mysql' | 'sqlite' | 'clickhouse' | 'mssql';
 
 /** Row cap and time limit shared by every connector. Queries fetch one row past the cap to detect truncation. */
 export const MAX_ROWS = 10000;
@@ -64,6 +64,7 @@ export function compileQuery(
   if (spec.table !== table.name) throw missing(spec.table);
 
   const q = (name: string) => {
+    if (dialect === 'mssql') return `[${name.replace(/]/g, ']]')}]`;
     if (dialect === 'mysql') return `\`${name.replace(/`/g, '``')}\``;
     // ClickHouse reads backslash escapes inside quoted identifiers, so both are escaped.
     if (dialect === 'clickhouse') return `"${name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -117,15 +118,17 @@ export function compileQuery(
   const where = [...(spec.filters ?? []), ...ctx.rowFilters].map((f) => condition(f, ref, bind, dialect));
 
   const from = table.storageName ? table.storageName.split('.').map(q).join('.') : q(table.name);
-  let text = `SELECT ${select.join(', ')} FROM ${from}`;
+  const limit = Math.min(Math.max(Math.floor(Number(spec.limit ?? MAX_ROWS)) || MAX_ROWS, 1), MAX_ROWS);
+  // SQL Server has no LIMIT: TOP goes after SELECT. One extra row tells the caller the result was truncated.
+  const top = dialect === 'mssql' ? `TOP (${limit + 1}) ` : '';
+  let text = `SELECT ${top}${select.join(', ')} FROM ${from}`;
   if (where.length) text += ` WHERE ${where.join(' AND ')}`;
   if (spec.groupBy?.length) text += ` GROUP BY ${spec.groupBy.map(ref).join(', ')}`;
   if (spec.orderBy?.length) {
     const order = spec.orderBy.map((o) => `${aliasOf.get(o.column) ?? ref(o.column)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}`);
     text += ` ORDER BY ${order.join(', ')}`;
   }
-  const limit = Math.min(Math.max(Math.floor(Number(spec.limit ?? MAX_ROWS)) || MAX_ROWS, 1), MAX_ROWS);
-  text += ` LIMIT ${limit + 1}`; // one extra row tells the caller the result was truncated
+  if (dialect !== 'mssql') text += ` LIMIT ${limit + 1}`;
 
   return { text, values, labels, limit };
 }
@@ -138,9 +141,10 @@ function condition(f: Filter, ref: (n: string) => string, bind: (v: unknown) => 
     return `${c} IN (${f.value.map((v) => bind(scalar(v))).join(', ')})`;
   }
   if (f.op === 'contains') {
-    const escaped = String(scalar(f.value)).replace(/[\\%_]/g, '\\$&');
-    // SQLite has no default escape character for LIKE, so it is named.
-    const escape = dialect === 'sqlite' ? " ESCAPE '\\'" : '';
+    // In SQL Server LIKE, [ opens a character class, so it is escaped too.
+    const escaped = String(scalar(f.value)).replace(dialect === 'mssql' ? /[\\%_[]/g : /[\\%_]/g, '\\$&');
+    // SQLite and SQL Server have no default escape character for LIKE, so it is named.
+    const escape = dialect === 'sqlite' || dialect === 'mssql' ? " ESCAPE '\\'" : '';
     return `${c} ${dialect === 'postgres' || dialect === 'clickhouse' ? 'ILIKE' : 'LIKE'} ${bind(`%${escaped}%`)}${escape}`;
   }
   const op = COMPARE.get(f.op);

@@ -50,6 +50,8 @@ export const FEATURES = {
   'dashboards.playlists': { edition: 'community', label: 'Playlists and TV/kiosk mode: rotate dashboards full screen, by dashboard, tag or folder', built: true },
   'datasources.influxClickhouse': { edition: 'community', label: 'InfluxDB (1, 2 and 3) and ClickHouse sources, with SQL and InfluxQL editors', built: true },
   'dashboards.snapshots': { edition: 'community', label: 'Snapshots: a frozen copy of a dashboard and its data, opened through a share link', built: true },
+  'datasources.mssql': { edition: 'community', label: 'Microsoft SQL Server and Azure SQL sources: read-only SQL, query builder, TLS', built: true },
+  'datasources.demo': { edition: 'community', label: 'Demo data source: repeatable sample time series, logs, states, server metrics and sales, with a showcase template', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

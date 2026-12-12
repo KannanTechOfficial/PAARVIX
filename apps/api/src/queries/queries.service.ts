@@ -79,7 +79,10 @@ export class QueriesService {
         const bound = bindSqlFilters(q.sql!, [], {}, paramStyle(ds?.type), true, resolveTimeRange(input.time) ?? undefined);
         result = await this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
       } else {
-        result = await this.datasources.data(q.datasourceId, q.spec as QuerySpec, ctx);
+        // Sources whose rows follow time (demo data) get the editor's range; others ignore it.
+        const range = resolveTimeRange(input.time);
+        if (!range) throw new BadRequestException('The time range is not valid');
+        result = await this.datasources.data(q.datasourceId, q.spec as QuerySpec, ctx, { ...range, stepMs: autoStepMs(range.to - range.from, 1000) });
       }
       const durationMs = Date.now() - started;
       await this.remember(user.id, q, result.rows.length, durationMs, null);

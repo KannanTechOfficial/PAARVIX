@@ -14,8 +14,15 @@ export interface LoadedDatasource {
   config: Record<string, unknown>;
 }
 
+/** The dashboard time range a query runs over, in epoch milliseconds, and the step between points. */
+export interface QueryRunOptions {
+  from: number;
+  to: number;
+  stepMs: number;
+}
+
 export interface Connector {
-  type: 'postgres' | 'mysql' | 'excel' | 'gsheet' | 'csv' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime' | 'clickhouse' | 'influxdb';
+  type: 'postgres' | 'mysql' | 'excel' | 'gsheet' | 'csv' | 'sqlite' | 'rest' | 'json' | 'prometheus' | 'uptime' | 'clickhouse' | 'influxdb' | 'mssql' | 'demo';
   capabilities: { supportsRawSql: boolean; supportsWrite: false };
   /** Config keys that hold secrets. The service stores each as `encrypted<Key>` and never returns it. Values must be strings. */
   secretFields: string[];
@@ -23,6 +30,7 @@ export interface Connector {
   validateConfig(raw: unknown): Record<string, unknown>;
   testConnection(ds: LoadedDatasource): Promise<void>;
   discoverSchema(ds: LoadedDatasource): Promise<TableSchema[]>;
-  query(ds: LoadedDatasource, spec: QuerySpec, ctx: SecurityContext): Promise<QueryResult>;
+  /** `run` is set when a dashboard or the editor knows its time range; sources without time ignore it. */
+  query(ds: LoadedDatasource, spec: QuerySpec, ctx: SecurityContext, run?: QueryRunOptions): Promise<QueryResult>;
   runSql?(ds: LoadedDatasource, sql: string, values: unknown[], ctx: SecurityContext): Promise<QueryResult>;
 }

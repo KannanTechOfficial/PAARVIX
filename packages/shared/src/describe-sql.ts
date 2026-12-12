@@ -11,8 +11,9 @@ import type { Filter, QuerySpec } from './query';
  * Readable SQL for a builder query, using the names people see. For display only:
  * the server compiles and runs its own SQL from the QuerySpec, with every value bound.
  */
-export function describeSql(spec: QuerySpec, dialect: 'postgres' | 'mysql' = 'postgres'): string {
-  const q = (n: string) => (dialect === 'mysql' ? `\`${n.replace(/`/g, '``')}\`` : `"${n.replace(/"/g, '""')}"`);
+export function describeSql(spec: QuerySpec, dialect: 'postgres' | 'mysql' | 'mssql' = 'postgres'): string {
+  const q = (n: string) =>
+    dialect === 'mysql' ? `\`${n.replace(/`/g, '``')}\`` : dialect === 'mssql' ? `[${n.replace(/]/g, ']]')}]` : `"${n.replace(/"/g, '""')}"`;
   const lit = (v: unknown) => (typeof v === 'number' || typeof v === 'boolean' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
 
   const select: string[] = [];
@@ -36,10 +37,12 @@ export function describeSql(spec: QuerySpec, dialect: 'postgres' | 'mysql' = 'po
     }
   };
 
-  const lines = [`SELECT ${select.join(',\n       ')}`, `FROM ${q(spec.table)}`];
+  // SQL Server has no LIMIT: the row count goes after SELECT as TOP.
+  const top = dialect === 'mssql' && spec.limit ? `TOP (${spec.limit}) ` : '';
+  const lines = [`SELECT ${top}${select.join(',\n       ')}`, `FROM ${q(spec.table)}`];
   if (spec.filters?.length) lines.push(`WHERE ${spec.filters.map(cond).join('\n  AND ')}`);
   if (spec.groupBy?.length) lines.push(`GROUP BY ${spec.groupBy.map(q).join(', ')}`);
   if (spec.orderBy?.length) lines.push(`ORDER BY ${spec.orderBy.map((o) => `${q(o.column)} ${o.dir.toUpperCase()}`).join(', ')}`);
-  if (spec.limit) lines.push(`LIMIT ${spec.limit}`);
+  if (spec.limit && dialect !== 'mssql') lines.push(`LIMIT ${spec.limit}`);
   return lines.join('\n');
 }

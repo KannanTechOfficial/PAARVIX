@@ -120,6 +120,25 @@ import { TranslatePipe } from '@ngx-translate/core';
           </div>
         </div>
 
+        <div class="pvx-template-card">
+          <div class="pvx-card-badge">{{ 'templates.demo.badge' | translate }}</div>
+          <h3>{{ 'templates.demo.title' | translate }}</h3>
+          <p>{{ 'templates.demo.text' | translate }}</p>
+          <div class="pvx-template-features">
+            <span>✓ {{ 'templates.demo.charts' | translate }}</span>
+            <span>✓ {{ 'templates.demo.states' | translate }}</span>
+            <span>✓ {{ 'templates.demo.sales' | translate }}</span>
+          </div>
+          <div class="pvx-template-actions">
+            @if (monitoring()['demo']; as m) {
+              <a [routerLink]="['/d', m.dashboards['demo-showcase']]" class="pvx-btn-primary">{{ 'templates.demo.open' | translate }}</a>
+              <button class="pvx-btn-secondary" (click)="remove('demo')">{{ 'templates.remove' | translate }}</button>
+            } @else {
+              <button class="pvx-btn-primary" (click)="applyTo('demo', '')">{{ 'templates.apply' | translate }}</button>
+            }
+          </div>
+        </div>
+
         <!-- 2. Healthcare Pack (Coming Soon) -->
         <div class="pvx-template-card">
           <div class="pvx-card-badge-muted">PHASE 3</div>

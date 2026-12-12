@@ -19,6 +19,8 @@
     "dashboards.organize",
     "dashboards.playlists",
     "datasources.influxClickhouse",
-    "dashboards.snapshots"
+    "dashboards.snapshots",
+    "datasources.mssql",
+    "datasources.demo"
   ]
 }

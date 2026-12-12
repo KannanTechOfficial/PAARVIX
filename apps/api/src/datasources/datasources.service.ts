@@ -11,7 +11,7 @@ import { BadRequestException, ForbiddenException, HttpException, Injectable, Log
 import type { Filter, QuerySpec, SecurityContext } from '@paarvix/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConnectorRegistry } from './connectors/connector-registry';
-import type { LoadedDatasource } from './connectors/connector';
+import type { LoadedDatasource, QueryRunOptions } from './connectors/connector';
 import { TableStore } from './import/table-store';
 import { assertSpecShape } from './query-compiler';
 import { decryptSecret, encryptSecret } from './secret.util';
@@ -274,7 +274,8 @@ export class DatasourcesService {
     });
   }
 
-  async data(id: string, spec: QuerySpec, ctx: SecurityContext) {
+  /** `run` is the dashboard time range, for sources whose rows follow it (demo data). */
+  async data(id: string, spec: QuerySpec, ctx: SecurityContext, run?: QueryRunOptions) {
     assertSpecShape(spec);
     const ds = await this.load(id);
     const connector = this.registry.get(ds.type);
@@ -285,7 +286,7 @@ export class DatasourcesService {
       const missing = rules.find((r) => !table?.columns.some((c) => c.name === r.column));
       if (missing) throw new ForbiddenException('This table is not available to you');
     }
-    return connector.query(ds, spec, { ...ctx, rowFilters: [...ctx.rowFilters, ...rules.map((r) => r.filter)] });
+    return connector.query(ds, spec, { ...ctx, rowFilters: [...ctx.rowFilters, ...rules.map((r) => r.filter)] }, run);
   }
 
   async query(id: string, sql: string, values: unknown[], ctx: SecurityContext) {

@@ -77,3 +77,4 @@ export * from './field-config';
 export * from './dashboard-io';
 export * from './playlists';
 export * from './snapshot';
+export * from './connector-configs';

@@ -111,6 +111,15 @@
       "uptimeTls": "Certificate expiry",
       "uptimeAlerts": "Ready alerts: website down, certificate expiring",
       "openUptime": "Uptime dashboard"
+    },
+    "demo": {
+      "badge": "SAMPLE",
+      "title": "Demo data showcase",
+      "text": "A full dashboard on built-in sample data: time series, server metrics, service states, logs and sales. Nothing to connect.",
+      "charts": "Time series that follow the time range",
+      "states": "Service states on a timeline",
+      "sales": "Sales by region and category",
+      "open": "Open showcase"
     }
   },
   "datasources": {
@@ -138,7 +147,9 @@
       "prometheus": "Prometheus",
       "uptime": "Website checks",
       "clickhouse": "ClickHouse",
-      "influxdb": "InfluxDB"
+      "influxdb": "InfluxDB",
+      "mssql": "SQL Server",
+      "demo": "Demo data"
     },
     "excelFile": "Excel file (.xlsx)",
     "excelHint": "Only .xlsx files up to 50 MB are accepted.",
@@ -248,7 +259,15 @@
       "v3": "InfluxDB 3 (SQL or InfluxQL)"
     },
     "influxBucket": "Bucket",
-    "influxLanguage": "Query language"
+    "influxLanguage": "Query language",
+    "mssqlHint": "Microsoft SQL Server or Azure SQL. Paarvix runs one SELECT at a time and always rolls it back. Use a login that can only read (db_datareader).",
+    "mssqlInstance": "Instance name (optional)",
+    "mssqlInstanceHint": "For a named instance such as SQLEXPRESS. Leave the port empty when you use it.",
+    "mssqlEncrypt": "Encrypt the connection (TLS)",
+    "mssqlTrust": "Trust the server certificate (only for a self-signed certificate on your own network)",
+    "demoHint": "Sample data made up by Paarvix itself: time series, server metrics, service states, logs and a year of sales. Nothing to connect. The same seed always gives the same numbers.",
+    "demoSeed": "Seed",
+    "demoSeries": "Lines in random_walk"
   },
   "admin": {
     "actions": "Actions",

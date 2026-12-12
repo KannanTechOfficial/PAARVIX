@@ -9,14 +9,15 @@
  * How a data source writes bound parameters:
  *   postgres   $1, $2
  *   mysql, sqlite   ?
+ *   mssql      @p1, @p2
  *   clickhouse  {p1:String}, {p1:Float64} ... (the HTTP interface sends each value as param_p1)
  *   influx      $p1, $p2 (InfluxQL and InfluxDB 3 SQL send them as a JSON object of named values)
  */
-export type ParamStyle = 'postgres' | 'mysql' | 'sqlite' | 'clickhouse' | 'influx';
+export type ParamStyle = 'postgres' | 'mysql' | 'sqlite' | 'mssql' | 'clickhouse' | 'influx';
 
 /** The parameter style for a data source type. Anything unknown gets PostgreSQL's. */
 export function paramStyle(type: string | undefined): ParamStyle {
-  if (type === 'mysql' || type === 'sqlite' || type === 'clickhouse') return type;
+  if (type === 'mysql' || type === 'sqlite' || type === 'mssql' || type === 'clickhouse') return type;
   if (type === 'influxdb') return 'influx';
   return 'postgres';
 }
@@ -35,5 +36,6 @@ export function placeholder(style: ParamStyle, n: number, v: unknown): string {
   if (style === 'postgres') return `$${n}`;
   if (style === 'clickhouse') return `{p${n}:${clickhouseType(v)}}`;
   if (style === 'influx') return `$p${n}`;
+  if (style === 'mssql') return `@p${n}`;
   return '?';
 }
