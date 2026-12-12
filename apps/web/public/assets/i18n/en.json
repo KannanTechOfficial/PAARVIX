@@ -135,7 +135,9 @@
       "rest": "REST API",
       "json": "JSON data",
       "prometheus": "Prometheus",
-      "uptime": "Website checks"
+      "uptime": "Website checks",
+      "clickhouse": "ClickHouse",
+      "influxdb": "InfluxDB"
     },
     "excelFile": "Excel file (.xlsx)",
     "excelHint": "Only .xlsx files up to 50 MB are accepted.",
@@ -202,7 +204,8 @@
       "none": "None",
       "bearer": "Bearer token",
       "basic": "User name and password",
-      "apikey": "API key"
+      "apikey": "API key",
+      "token": "API token"
     },
     "authUser": "User name",
     "authSecret": "Token, password or key",
@@ -231,7 +234,20 @@
     "promHint": "Prometheus, VictoriaMetrics, Thanos or Mimir. Paarvix only reads: it runs queries and never changes anything.",
     "promUrl": "Server address",
     "promLanHint": "A server on your local network must be allowed by an administrator with PAARVIX_PROMETHEUS_ALLOWED_HOSTS.",
-    "uptimeHint": "The websites added on the Website checks page, as data: their status, response times and certificate expiry."
+    "uptimeHint": "The websites added on the Website checks page, as data: their status, response times and certificate expiry.",
+    "chHint": "ClickHouse over its HTTP port (8123, or 8443 with https). Paarvix only reads: every query runs read-only, with a time limit and a row limit.",
+    "chLanHint": "A server on your local network must be allowed by an administrator with PAARVIX_CLICKHOUSE_ALLOWED_HOSTS.",
+    "chDatabase": "Database (empty for all you can read)",
+    "influxHint": "InfluxDB 1, 2 or 3. Paarvix only reads: it runs SELECT and SHOW queries and never writes. Flux is not supported; use InfluxQL or SQL.",
+    "influxLanHint": "A server on your local network must be allowed by an administrator with PAARVIX_INFLUXDB_ALLOWED_HOSTS.",
+    "influxVersion": "InfluxDB version",
+    "influxVersions": {
+      "v1": "InfluxDB 1 (InfluxQL)",
+      "v2": "InfluxDB 2 (InfluxQL)",
+      "v3": "InfluxDB 3 (SQL or InfluxQL)"
+    },
+    "influxBucket": "Bucket",
+    "influxLanguage": "Query language"
   },
   "admin": {
     "actions": "Actions",

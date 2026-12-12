@@ -76,7 +76,7 @@ export class QueriesService {
       } else if (q.kind === 'sql') {
         // Dashboard filter placeholders ({{name}}) run here as "nothing chosen", always as bound parameters.
         const ds = await this.prisma.datasource.findUnique({ where: { id: q.datasourceId }, select: { type: true } });
-        const bound = bindSqlFilters(q.sql!, [], {}, paramStyle(ds?.type), true);
+        const bound = bindSqlFilters(q.sql!, [], {}, paramStyle(ds?.type), true, resolveTimeRange(input.time) ?? undefined);
         result = await this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
       } else {
         result = await this.datasources.data(q.datasourceId, q.spec as QuerySpec, ctx);

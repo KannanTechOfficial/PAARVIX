@@ -1,0 +1,41 @@
+# Paarvix — See your data clearly.
+# Copyright (C) 2026 Kannan / KannanTech (kannantech.com)
+# Licensed under the GNU Affero General Public License v3.0. See LICENSE.
+#
+# Try the ClickHouse and InfluxDB sources locally, with a little sample data in ClickHouse.
+#   docker compose -f docker/timeseries/docker-compose.yml up -d
+# Then allow them in Paarvix's .env:
+#   PAARVIX_CLICKHOUSE_ALLOWED_HOSTS=localhost,127.0.0.1
+#   PAARVIX_INFLUXDB_ALLOWED_HOSTS=localhost,127.0.0.1
+# The passwords and token below are for trying things on your own machine only.
+# See docs/guide/clickhouse-and-influxdb.md.
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: paarvix-example-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: paarvix
+      CLICKHOUSE_PASSWORD: example-only
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "0"
+    ports:
+      - "127.0.0.1:8123:8123"
+    volumes:
+      - ./clickhouse-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: paarvix-example-influxdb
+    restart: unless-stopped
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: paarvix
+      DOCKER_INFLUXDB_INIT_PASSWORD: example-only
+      DOCKER_INFLUXDB_INIT_ORG: example
+      DOCKER_INFLUXDB_INIT_BUCKET: sensors
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: example-only-token
+    ports:
+      - "127.0.0.1:8086:8086"

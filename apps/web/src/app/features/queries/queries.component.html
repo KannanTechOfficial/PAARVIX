@@ -274,7 +274,7 @@
 
           @if (mode() === 'sql' && sourceId()) {
             <div class="step block">
-              <pvx-sql-editor [value]="sql()" [schema]="schema()" (changed)="sql.set($event)" (run)="run()" />
+              <pvx-sql-editor [value]="sql()" [schema]="schema()" [dialect]="sourceType()" (changed)="sql.set($event)" (run)="run()" />
               <small class="hint">{{ 'queries.sqlHint' | translate }}</small>
             </div>
           }
