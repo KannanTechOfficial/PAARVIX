@@ -15,7 +15,7 @@ const panel = (over: object = {}) => ({ id: 'p1', title: 'Pass %', queryId: 'q1'
 const config = (over: object = {}) => ({ schemaVersion: 2, sections: [{ id: 'main', title: '' }], panels: [panel()], ...over });
 
 function setup() {
-  const dash: any = { id: 'd1', title: 'Results', description: null, slug: 's', config: config({ filters: [{ id: 'dept', label: 'Dept', type: 'select', column: 'dept', options: ['CSE', 'ECE'] }] }), version: 3, updatedAt: new Date(), creator: { id: 'u1', name: 'E' }, viewers: [{ roleId: 'r-view' }] };
+  const dash: any = { id: 'd1', title: 'Results', description: null, slug: 's', config: config({ filters: [{ id: 'dept', label: 'Dept', type: 'select', column: 'dept', options: ['CSE', 'ECE'] }] }), version: 3, updatedAt: new Date(), creator: { id: 'u1', name: 'E' }, viewers: [{ roleId: 'r-view' }], teamViewers: [] };
   const tpl: any = { ...dash, id: 'tpl', config: { template: 'college' }, viewers: [] };
   const hidden: any = { ...dash, id: 'd2', viewers: [] };
   const queries: Record<string, any> = {
@@ -23,17 +23,18 @@ function setup() {
     qs: { id: 'qs', createdBy: 'u9', visibility: 'shared', datasourceId: 'ds1', kind: 'sql', sql: 'select dept from t where dept in ({{dept}})', datasource: { type: 'sqlite' } },
     qp: { id: 'qp', createdBy: 'u9', visibility: 'private', datasourceId: 'ds1', kind: 'builder', querySpec: { table: 'results' } },
   };
-  const folders: any[] = [{ id: 'f1', parentId: null, viewers: [{ roleId: 'r-view' }] }, { id: 'f2', parentId: 'f1', viewers: [] }];
+  const folders: any[] = [{ id: 'f1', parentId: null, viewers: [{ roleId: 'r-view' }], grants: [] }, { id: 'f2', parentId: 'f1', viewers: [], grants: [] }];
   const stars: string[] = [];
   const tx = {
     dashboard: { updateMany: jest.fn(async () => ({ count: 1 })), update: jest.fn(), findUniqueOrThrow: jest.fn(async () => dash) },
     dashboardRole: { deleteMany: jest.fn(), createMany: jest.fn() },
+    dashboardTeam: { deleteMany: jest.fn(), createMany: jest.fn() },
   };
   const prisma: any = {
     dashboard: {
       findUnique: jest.fn(async ({ where }: any) => [dash, tpl, hidden].find((d) => d.id === where.id) ?? null),
       findMany: jest.fn(async () => [dash, tpl, hidden]),
-      create: jest.fn(async ({ data }: any) => ({ ...dash, ...data, viewers: [] })),
+      create: jest.fn(async ({ data }: any) => ({ ...dash, ...data, viewers: [], teamViewers: [] })),
       delete: jest.fn(),
     },
     folder: { findMany: jest.fn(async () => folders), findUnique: jest.fn(async ({ where }: any) => folders.find((f: any) => f.id === where.id) ?? null) },
@@ -134,8 +135,10 @@ describe('DashboardsService saving', () => {
     const s = setup();
     await s.service.update('d1', { version: 3, config: config({ panels: [panel({ viz: { type: 'iframe', url: 'https://example.com/x' }, queryId: undefined })] }) as never }, editor);
     expect(s.tx.dashboard.update.mock.calls[0][0].data.config.panels[0].viz.url).toBe('https://example.com/x');
-    await expect(s.service.remove('tpl')).rejects.toThrow(/Templates page/);
-    await expect(s.service.remove('d1')).resolves.toEqual({ removed: 'd1' });
+    const deleter = { ...editor, permissions: [...editor.permissions, 'dashboards:delete'] } as AuthUser;
+    await expect(s.service.remove('tpl', deleter)).rejects.toThrow(/Templates page/);
+    await expect(s.service.remove('d1', editor)).rejects.toThrow(/cannot delete/);
+    await expect(s.service.remove('d1', deleter)).resolves.toEqual({ removed: 'd1' });
   });
 });
 

@@ -62,7 +62,7 @@ export class RolesService implements OnModuleInit {
 
   /** The signed-in user with their current role. Null when the account is missing, inactive or has no role. */
   async resolve(userId: string): Promise<AuthUser | null> {
-    const u = await this.prisma.user.findUnique({ where: { id: userId }, include: { assignedRole: true } });
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, include: { assignedRole: true, teamMemberships: { select: { teamId: true, isAdmin: true } } } });
     if (!u || !u.isActive || !u.assignedRole) return null;
     const r = u.assignedRole;
     return {
@@ -85,6 +85,8 @@ export class RolesService implements OnModuleInit {
       // Never lock a Super Admin out of the controls, and only lock when there is a home to show.
       locked: r.key !== SUPER_ADMIN && r.lockToHome && !!(u.homeDashboardId ?? r.homeDashboardId),
       twoFactorEnabled: u.totpEnabled,
+      teamIds: (u.teamMemberships ?? []).map((m) => m.teamId),
+      teamAdminIds: (u.teamMemberships ?? []).filter((m) => m.isAdmin).map((m) => m.teamId),
     };
   }
 

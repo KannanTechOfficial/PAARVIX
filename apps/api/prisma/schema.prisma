@@ -57,6 +57,8 @@ model User {
   stars        DashboardStar[]
   folders      Folder[]
   playlists    Playlist[]
+  teamMemberships TeamMember[]
+  folderGrants FolderPermission[]
 
   @@map("users")
 }
@@ -83,6 +85,7 @@ model Role {
   rowRules    RowRule[]
   shareLinks  ShareLink[]
   folders     FolderRole[]
+  folderGrants FolderPermission[]
 
   @@map("roles")
 }
@@ -120,6 +123,7 @@ model Dashboard {
   folder      Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
   stars       DashboardStar[]
   viewers     DashboardRole[]
+  teamViewers DashboardTeam[]
   homeOfRoles Role[]   @relation("RoleHome")
   homeOfUsers User[]   @relation("UserHome")
   shareLinks  ShareLink[]
@@ -141,6 +145,7 @@ model Folder {
   creator    User      @relation(fields: [createdBy], references: [id])
   dashboards Dashboard[]
   viewers    FolderRole[]
+  grants     FolderPermission[]
 
   @@index([parentId])
   @@map("folders")
@@ -155,6 +160,85 @@ model FolderRole {
 
   @@id([folderId, roleId])
   @@map("folder_roles")
+}
+
+/// A view, edit or admin grant on a folder for exactly one of: a role, a team, one person.
+/// Applies to the folder and everything inside it; the highest level that applies wins.
+/// Role view grants stay in folder_roles, so older installs keep working unchanged.
+model FolderPermission {
+  id        String   @id @default(cuid())
+  folderId  String   @map("folder_id")
+  roleId    String?  @map("role_id")
+  teamId    String?  @map("team_id")
+  userId    String?  @map("user_id")
+  /// view, edit or admin
+  level     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  folder    Folder   @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  role      Role?    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  team      Team?    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([folderId, roleId])
+  @@unique([folderId, teamId])
+  @@unique([folderId, userId])
+  @@index([folderId])
+  @@map("folder_permissions")
+}
+
+/// A named group of people. Teams can be given access wherever roles can: dashboards, folders, data sources.
+model Team {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  /// Optional address for the team, shown to its members and admins.
+  email     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  members      TeamMember[]
+  dashboards   DashboardTeam[]
+  datasources  DatasourceTeamAccess[]
+  folderGrants FolderPermission[]
+
+  @@map("teams")
+}
+
+/// One person in a team. Team admins add and remove members and choose other team admins.
+model TeamMember {
+  teamId    String   @map("team_id")
+  userId    String   @map("user_id")
+  isAdmin   Boolean  @default(false) @map("is_admin")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId])
+  @@map("team_members")
+}
+
+/// Teams that may view a built dashboard, as DashboardRole does for roles.
+model DashboardTeam {
+  dashboardId String    @map("dashboard_id")
+  teamId      String    @map("team_id")
+  dashboard   Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  team        Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([dashboardId, teamId])
+  @@map("dashboard_teams")
+}
+
+/// Teams that may query a data source, as DatasourceAccess does for roles.
+model DatasourceTeamAccess {
+  datasourceId String     @map("datasource_id")
+  teamId       String     @map("team_id")
+  datasource   Datasource @relation(fields: [datasourceId], references: [id], onDelete: Cascade)
+  team         Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([datasourceId, teamId])
+  @@map("datasource_team_access")
 }
 
 /// Dashboards shown one after another, full screen. Items are kept in order as JSON:
@@ -212,6 +296,7 @@ model Datasource {
   queries     Query[]
   dataTables  DataTable[]
   access      DatasourceAccess[]
+  teamAccess  DatasourceTeamAccess[]
   queryRuns   QueryRun[]
   rowRules    RowRule[]
 

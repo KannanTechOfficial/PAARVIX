@@ -27,6 +27,8 @@ export const PERMISSIONS = {
   'users:write': 'Add, edit and deactivate users',
   'roles:read': 'See roles and permissions',
   'roles:write': 'Create and edit roles',
+  'teams:read': 'See every team and its members',
+  'teams:write': 'Create, rename and delete teams, and manage any team\'s members',
   'settings:write': 'Change organisation settings',
   'theme:write': 'Change the theme',
   'plugins:read': 'See installed connectors and plugins',
@@ -41,7 +43,7 @@ export const PERMISSION_GROUPS: { id: string; label: string; permissions: Permis
   { id: 'workspace', label: 'Dashboards', permissions: ['dashboards:read', 'dashboards:write', 'dashboards:delete', 'templates:apply'] },
   { id: 'data', label: 'Data', permissions: ['datasources:read', 'datasources:query', 'queries:write', 'alerts:write', 'datasources:write', 'datasources:access'] },
   { id: 'college', label: 'College', permissions: ['college:analytics', 'college:students'] },
-  { id: 'admin', label: 'Administration', permissions: ['users:read', 'users:write', 'roles:read', 'roles:write', 'settings:write', 'theme:write', 'plugins:read'] },
+  { id: 'admin', label: 'Administration', permissions: ['users:read', 'users:write', 'roles:read', 'roles:write', 'teams:read', 'teams:write', 'settings:write', 'theme:write', 'plugins:read'] },
 ];
 
 export const SUPER_ADMIN = 'super_admin';

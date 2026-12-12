@@ -48,9 +48,13 @@ export class DashboardsController {
     return this.dashboardsService.setStar(id, user, false);
   }
 
-  /** Folder and tags only; does not touch the layout or its version. */
+  /**
+   * Folder and tags only; does not touch the layout or its version.
+   * Create, save, organise and delete are open to dashboards:read so folder grants (edit, admin) can apply;
+   * the service checks the folder level, or dashboards:write / dashboards:delete, on every call.
+   */
   @Patch(':id/organize')
-  @RequirePermissions('dashboards:write')
+  @RequirePermissions('dashboards:read')
   organize(@Param('id') id: string, @Body() body: { folderId?: string | null; tags?: string[] }, @CurrentUser() user: AuthUser) {
     return this.dashboardsService.organize(id, body ?? {}, user);
   }
@@ -82,20 +86,20 @@ export class DashboardsController {
   }
 
   @Post()
-  @RequirePermissions('dashboards:write')
+  @RequirePermissions('dashboards:read')
   create(@Body() body: DashboardInput, @CurrentUser() user: AuthUser) {
     return this.dashboardsService.create(body, user);
   }
 
   @Put(':id')
-  @RequirePermissions('dashboards:write')
+  @RequirePermissions('dashboards:read')
   update(@Param('id') id: string, @Body() body: DashboardInput, @CurrentUser() user: AuthUser) {
     return this.dashboardsService.update(id, body, user);
   }
 
   @Delete(':id')
-  @RequirePermissions('dashboards:delete')
-  remove(@Param('id') id: string) {
-    return this.dashboardsService.remove(id);
+  @RequirePermissions('dashboards:read')
+  remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.dashboardsService.remove(id, user);
   }
 }

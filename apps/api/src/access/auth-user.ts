@@ -29,6 +29,10 @@ export interface AuthUser {
   locked: boolean;
   /** Two-step sign-in with an authenticator app is on for this account. */
   twoFactorEnabled: boolean;
+  /** Teams the person is in. Missing on users built for share links, which act as a role only. */
+  teamIds?: string[];
+  /** Teams the person is an admin of (a subset of teamIds). */
+  teamAdminIds?: string[];
   /** The server-side session this request belongs to. Set by the JWT strategy. */
   sessionId?: string;
 }
