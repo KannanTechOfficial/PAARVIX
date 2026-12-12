@@ -7,6 +7,7 @@
 
 import type { DashboardFilter } from './filters';
 import type { PanelVizExtras } from './field-config';
+import type { PanelExpression, PanelMerge, PanelQuery, PanelQueryOptions } from './panel-queries';
 
 /** How a panel shows its query's result. */
 export type PanelVizType =
@@ -90,8 +91,19 @@ export interface PanelViz extends PanelVizExtras {
 export interface DashboardPanel {
   id: string;
   title: string;
-  /** Saved query the server runs for this panel. Absent for text panels. */
+  /**
+   * Saved query the server runs for this panel. Absent for text panels.
+   * Since multiple queries: kept as the first saved query in `queries`, so older readers still work.
+   */
   queryId?: string;
+  /** The panel's queries, A, B, C... When absent, `queryId` is query A. See panel-queries.ts. */
+  queries?: PanelQuery[];
+  /** Calculations over the queries' results, worked out on the server. */
+  expressions?: PanelExpression[];
+  /** How several results become the one the panel draws. */
+  merge?: PanelMerge;
+  /** Max data points, minimum interval, the panel's own time and a time shift. */
+  queryOptions?: PanelQueryOptions;
   viz: PanelViz;
   /** Present from schema version 2. */
   role?: PanelRole;

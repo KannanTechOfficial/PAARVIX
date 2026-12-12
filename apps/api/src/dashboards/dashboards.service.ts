@@ -5,7 +5,7 @@
  * Commercial licenses: support@kannantech.com
  */
 
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import {
   DASHBOARD_COLUMNS, type DashboardConfig, type DashboardPanel, type DashboardSection, MAX_PANELS, MAX_SECTIONS, PANEL_ROLES, PANEL_VIZ_TYPES,
@@ -14,7 +14,13 @@ import {
   type QuerySpec, emptyDashboardConfig, isEmbedAllowed, isSafeImageSrc, needsQuery, upgradeDashboardConfig,
 } from '@paarvix/shared';
 import { applyFiltersToSpec, bindPromFilters, bindSqlFilters, cleanFilterConfig, cleanFilterValues, paramStyle } from './filters';
-import { DEFAULT_TIME_RANGE, REFRESH_CHOICES, TIME_KEY, autoStepMs, resolveTimeRange } from '@paarvix/shared';
+import { DEFAULT_TIME_RANGE, REFRESH_CHOICES, TIME_KEY, autoStepMs, durationMs, resolveTimeRange } from '@paarvix/shared';
+import {
+  type ExprFrame, ExpressionError, type PanelInspectResult, type PanelInspectStep, type PanelQuery, type QueryResult, mergePanelFrames,
+  panelQueriesBlockSchema, panelQueriesOf, panelTimeRange, runPanelExpressions, thinRows,
+} from '@paarvix/shared';
+import { assertSpecShape } from '../datasources/query-compiler';
+import { assertPromExpr, promOptions } from '../datasources/connectors/prometheus.connector';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatasourcesService } from '../datasources/datasources.service';
@@ -109,6 +115,34 @@ function cleanTime(t: unknown): DashboardConfig['time'] {
   if (typeof r['default'] === 'string' && resolveTimeRange(r['default'])) out.default = r['default'];
   if (typeof r['refresh'] === 'string' && (REFRESH_CHOICES as readonly string[]).includes(r['refresh'])) out.refresh = r['refresh'];
   return out;
+}
+
+type RunTime = { from: number; to: number; widthPx: number; minStepMs?: number };
+
+/** The inspector shows at most this many rows of each result. */
+const INSPECT_ROWS = 1000;
+
+/** A copy without undefined or false entries, so stored configs stay small. */
+function dropEmpty<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== false)) as T;
+}
+
+function messageOf(e: unknown): string {
+  if (e instanceof HttpException) {
+    const m = (e.getResponse() as { message?: unknown }).message;
+    return String(Array.isArray(m) ? m.join(', ') : m ?? e.message);
+  }
+  return e instanceof ExpressionError ? e.message : 'The query failed';
+}
+
+/** An expression in one line, for the inspector. */
+function describeExpression(e: { type: string; expression?: string; input?: string; reducer?: string; interval?: string; fill?: string; op?: string; value?: number; value2?: number }): string {
+  switch (e.type) {
+    case 'math': return e.expression ?? '';
+    case 'reduce': return `reduce ${e.reducer ?? 'last'} of $${e.input}`;
+    case 'resample': return `resample $${e.input} to ${e.interval}, fill ${e.fill ?? 'null'}, ${e.reducer ?? 'mean'}`;
+    default: return `$${e.input} ${e.op} ${e.value}${e.value2 !== undefined ? ` and ${e.value2}` : ''}`;
+  }
 }
 
 @Injectable()
@@ -290,6 +324,49 @@ export class DashboardsService {
     return ids;
   }
 
+  /**
+   * A panel's queries, expressions, merge and query options, checked with the shared schema. Queries written
+   * in the panel are checked like saved ones, and only people who may run queries on that source can write them.
+   * Saved queries are checked by the caller. queryId is kept as the first saved query, for older readers.
+   */
+  private async cleanPanelQueries(p: DashboardPanel, title: string, user: AuthUser): Promise<Partial<DashboardPanel>> {
+    const queries = panelQueriesOf(p);
+    if (!queries.length) throw new BadRequestException(`Panel "${title}" needs a query`);
+    const parsed = panelQueriesBlockSchema.safeParse({ queries, expressions: p.expressions, merge: p.merge, queryOptions: p.queryOptions });
+    if (!parsed.success) throw new BadRequestException(`Panel "${title}": ${parsed.error.issues[0]?.message ?? 'its queries are not valid'}`);
+    const block = parsed.data;
+    const cleaned: PanelQuery[] = [];
+    for (const q of block.queries) {
+      if (q.queryId) {
+        cleaned.push({ refId: q.refId, queryId: q.queryId, ...(q.hide && { hide: true }) });
+        continue;
+      }
+      const inline = q.inline!;
+      if (!can(user, 'datasources:query')) throw new ForbiddenException(`Panel "${title}": only people who may run queries can write a query in a panel`);
+      await this.datasources.assertCanUse(inline.datasourceId, user);
+      let out: PanelQuery['inline'];
+      if (inline.kind === 'sql') {
+        if (!inline.sql?.trim()) throw new BadRequestException(`Panel "${title}": query ${q.refId} needs a SELECT query`);
+        out = { datasourceId: inline.datasourceId, kind: 'sql', sql: inline.sql };
+      } else if (inline.kind === 'promql') {
+        out = { datasourceId: inline.datasourceId, kind: 'promql', sql: assertPromExpr(inline.sql), spec: promOptions(inline.spec) as unknown as Record<string, unknown> };
+      } else {
+        assertSpecShape(inline.spec);
+        out = { datasourceId: inline.datasourceId, kind: 'builder', spec: inline.spec as unknown as Record<string, unknown> };
+      }
+      cleaned.push({ refId: q.refId, inline: out, ...(q.hide && { hide: true }) });
+    }
+    const opts = block.queryOptions ? dropEmpty(block.queryOptions) : {};
+    const merge = block.merge && (block.merge.mode !== 'auto' || block.merge.on) ? block.merge : undefined;
+    return {
+      queryId: cleaned.find((q) => q.queryId)?.queryId,
+      queries: cleaned,
+      ...(block.expressions?.length && { expressions: block.expressions.map((e) => dropEmpty(e)) }),
+      ...(merge && { merge }),
+      ...(Object.keys(opts).length && { queryOptions: opts }),
+    };
+  }
+
   /** Checks every field, and that each panel's saved query is one the saving user may use. */
   private async cleanConfig(raw: unknown, user: AuthUser): Promise<DashboardConfig> {
     const c = raw as DashboardConfig | undefined;
@@ -321,10 +398,7 @@ export class DashboardsService {
         x: p.x, y: p.y, w: p.w, h: p.h,
         viz: cleanViz(p.viz, text(p.title, 100) || p.id, embedDomains),
       };
-      if (needsQuery(p.viz.type)) {
-        if (typeof p.queryId !== 'string' || !p.queryId) throw new BadRequestException(`Panel "${panel.title || p.id}" needs a saved query`);
-        panel.queryId = p.queryId;
-      }
+      if (needsQuery(p.viz.type)) Object.assign(panel, await this.cleanPanelQueries(p, panel.title || p.id, user));
       panels.push(panel);
     }
     const filters = cleanFilterConfig(c.filters);
@@ -333,7 +407,9 @@ export class DashboardsService {
         throw new BadRequestException(`Panel "${p.title || p.id}" repeats for a filter that is not a multi-choice dropdown`);
       }
     }
-    const queryIds = [...new Set([...panels.map((p) => p.queryId), ...filters.map((f) => f.optionsQueryId)].filter((q): q is string => !!q))];
+    const queryIds = [...new Set([
+      ...panels.flatMap((p) => panelQueriesOf(p).map((q) => q.queryId)), ...filters.map((f) => f.optionsQueryId),
+    ].filter((q): q is string => !!q))];
     const queries = await this.prisma.query.findMany({ where: { id: { in: queryIds } } });
     for (const qid of queryIds) {
       const q = queries.find((x) => x.id === qid);
@@ -438,14 +514,141 @@ export class DashboardsService {
 
   /** Also used by share links: the caller has already decided who `user` is and that the dashboard may be seen. */
   async runPanel(rawConfig: unknown, panelId: string, user: AuthUser, rawFilters?: unknown) {
+    const run = await this.runPanelSteps(rawConfig, panelId, user, rawFilters, false);
+    return {
+      ...run.merged!,
+      durationMs: Date.now() - run.started,
+      ranAt: new Date().toISOString(),
+      // The window the panel looked at, when its own query options changed it.
+      ...(run.timeChanged && { time: run.time }),
+    };
+  }
+
+  /**
+   * The query inspector: each query as sent (filters and time filled in), its timing, row count and rows,
+   * the expressions, and the merged result. Only for people who may run queries. A query on a data source
+   * the caller may not use shows neither its text nor its rows.
+   */
+  async inspectPanel(id: string, panelId: string, user: AuthUser, rawFilters?: unknown): Promise<PanelInspectResult> {
+    if (!can(user, 'datasources:query')) throw new ForbiddenException('Only people who may run queries can inspect a panel');
+    const d = await this.load(id);
+    if (!d || isTemplate(d) || !this.visible(d, user, undefined, await this.folderMap())) throw new NotFoundException('Dashboard not found');
+    const run = await this.runPanelSteps(d.config, panelId, user, rawFilters, true);
+    const steps: PanelInspectStep[] = [];
+    for (const { datasourceId, ...step } of run.steps) {
+      let usable = true;
+      if (datasourceId) {
+        try {
+          await this.datasources.assertCanUse(datasourceId, user);
+        } catch {
+          usable = false;
+        }
+      }
+      steps.push(usable
+        ? { ...step, rows: step.rows.slice(0, INSPECT_ROWS) }
+        : { ...step, compiled: undefined, params: undefined, rows: [], restricted: true });
+    }
+    return {
+      steps,
+      merged: run.merged ? { fields: run.merged.fields, rows: run.merged.rows.slice(0, INSPECT_ROWS), truncated: run.merged.truncated } : null,
+      ...(run.error && { error: run.error }),
+      time: run.time,
+      durationMs: Date.now() - run.started,
+      ranAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Runs every query of a panel (in parallel), then its expressions, then merges what is shown.
+   * inspect: errors are recorded rather than thrown, so the inspector can show them.
+   */
+  private async runPanelSteps(rawConfig: unknown, panelId: string, user: AuthUser, rawFilters: unknown, inspect: boolean) {
     const cfg = upgradeDashboardConfig(rawConfig as DashboardConfig);
     const panel = cfg.panels.find((p) => p.id === panelId);
-    if (!panel?.queryId) throw new NotFoundException('Panel not found');
+    const queries = panel && needsQuery(panel.viz.type) ? panelQueriesOf(panel) : [];
+    if (!panel || !queries.length) throw new NotFoundException('Panel not found');
     const values = cleanFilterValues(rawFilters, cfg.filters);
     const started = Date.now();
-    const time = { ...this.timeOf(rawFilters, cfg.time?.default), widthPx: Math.round((panel.w / DASHBOARD_COLUMNS) * 1200) };
-    const result = await this.runSaved(panel.queryId, user, cfg.filters, values, time);
-    return { ...result, durationMs: Date.now() - started, ranAt: new Date().toISOString() };
+    const opts = panel.queryOptions;
+    const range = panelTimeRange(this.timeOf(rawFilters, cfg.time?.default), opts);
+    const timeChanged = !!(opts?.timeFrom || opts?.timeShift);
+    const time: RunTime = {
+      ...range,
+      // Max data points sets how many points PromQL asks for (autoStepMs takes one point per 3 pixels).
+      widthPx: opts?.maxDataPoints ? opts.maxDataPoints * 3 : Math.round((panel.w / DASHBOARD_COLUMNS) * 1200),
+      minStepMs: opts?.minInterval ? durationMs(opts.minInterval) ?? undefined : undefined,
+    };
+    const steps: (PanelInspectStep & { datasourceId?: string })[] = [];
+    const frames: Record<string, ExprFrame> = {};
+    let firstError: { refId: string; error: unknown } | null = null;
+    await Promise.all(queries.map(async (q, i) => {
+      const t0 = Date.now();
+      const base = { refId: q.refId, source: q.inline ? ('inline' as const) : ('saved' as const), ...(q.hide && { hidden: true }) };
+      try {
+        const r = await this.runPanelQuery(q, user, cfg.filters, values, time);
+        frames[q.refId] = r.result;
+        const cached = (r.result as { cached?: unknown }).cached;
+        steps[i] = {
+          ...base, kind: r.kind, ...(r.name && { name: r.name }), datasource: r.datasource, datasourceId: r.datasourceId,
+          compiled: r.compiled, ...(r.params?.length && { params: r.params }), durationMs: Date.now() - t0, rowCount: r.result.rows.length,
+          ...(r.result.truncated && { truncated: true }), ...(typeof cached === 'boolean' && { cached }), fields: r.result.fields, rows: r.result.rows,
+        };
+      } catch (error) {
+        if (!firstError || queries.findIndex((x) => x.refId === firstError!.refId) > i) firstError = { refId: q.refId, error };
+        steps[i] = {
+          ...base, kind: q.inline?.kind ?? 'saved', datasourceId: q.inline?.datasourceId, durationMs: Date.now() - t0, rowCount: 0,
+          error: messageOf(error), fields: [], rows: [],
+        };
+      }
+    }));
+    const failure = firstError as { refId: string; error: unknown } | null;
+    if (failure) {
+      if (inspect) return { steps, merged: null, error: `Query ${failure.refId}: ${messageOf(failure.error)}`, time: range, timeChanged, started };
+      if (queries.length === 1) throw failure.error;
+      const status = failure.error instanceof HttpException ? failure.error.getStatus() : 500;
+      throw new HttpException(`Query ${failure.refId}: ${messageOf(failure.error)}`, status);
+    }
+
+    const expressions = panel.expressions ?? [];
+    let all: Record<string, ExprFrame>;
+    const t0 = Date.now();
+    try {
+      all = runPanelExpressions(expressions, frames, range);
+    } catch (e) {
+      const message = e instanceof ExpressionError ? e.message : 'An expression failed';
+      if (!inspect) throw new BadRequestException(message);
+      return { steps, merged: null, error: message, time: range, timeChanged, started };
+    }
+    for (const e of expressions) {
+      const f = all[e.refId];
+      steps.push({
+        refId: e.refId, source: 'expression', kind: e.type, compiled: describeExpression(e), durationMs: Date.now() - t0,
+        rowCount: f.rows.length, ...(e.hide && { hidden: true }), fields: f.fields, rows: f.rows,
+      });
+    }
+    const shown = [...queries.filter((q) => !q.hide).map((q) => q.refId), ...expressions.filter((e) => !e.hide).map((e) => e.refId)];
+    const merged = mergePanelFrames(shown.map((refId) => ({ refId, frame: all[refId] })), panel.merge, panel.viz.type);
+    merged.rows = thinRows(merged.rows, opts?.maxDataPoints);
+    return { steps, merged, error: undefined, time: range, timeChanged, started };
+  }
+
+  /** One panel query: a saved one (loaded here, never sent by the viewer) or one written in the panel. */
+  private async runPanelQuery(q: PanelQuery, user: AuthUser, filters: DashboardFilter[], values: FilterValues, time: RunTime) {
+    if (q.queryId) {
+      const saved = await this.prisma.query.findUnique({ where: { id: q.queryId }, include: { datasource: { select: { type: true, name: true } } } });
+      if (!saved) throw new NotFoundException('The saved query behind this panel was deleted');
+      const r = await this.runSource(
+        { datasourceId: saved.datasourceId, type: saved.datasource.type, kind: saved.kind, sql: saved.sql, spec: saved.querySpec }, user, filters, values, time,
+      );
+      return { ...r, kind: saved.kind, name: saved.name, datasource: saved.datasource.name, datasourceId: saved.datasourceId };
+    }
+    const inline = q.inline!;
+    const ds = await this.prisma.datasource.findUnique({ where: { id: inline.datasourceId }, select: { type: true, name: true } });
+    if (!ds) throw new NotFoundException('The data source behind this panel was removed');
+    const r = await this.runSource(
+      { datasourceId: inline.datasourceId, type: ds.type, kind: inline.kind, sql: inline.sql ?? null, spec: inline.spec ?? {} }, user, filters, values, time,
+    );
+    return { ...r, kind: inline.kind, name: undefined, datasource: ds.name, datasourceId: inline.datasourceId };
   }
 
   async runFilterOptions(rawConfig: unknown, filterId: string, user: AuthUser, rawFilters?: unknown) {
@@ -477,26 +680,35 @@ export class DashboardsService {
     return resolveTimeRange(given) ?? resolveTimeRange(fallback) ?? resolveTimeRange(DEFAULT_TIME_RANGE)!;
   }
 
-  private async runSaved(
-    queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues, time: { from: number; to: number; widthPx: number },
-  ) {
+  private async runSaved(queryId: string, user: AuthUser, filters: DashboardFilter[], values: FilterValues, time: RunTime) {
     const q = await this.prisma.query.findUnique({ where: { id: queryId }, include: { datasource: { select: { type: true } } } });
     if (!q) throw new NotFoundException('The saved query behind this panel was deleted');
+    const r = await this.runSource({ datasourceId: q.datasourceId, type: q.datasource.type, kind: q.kind, sql: q.sql, spec: q.querySpec }, user, filters, values, time);
+    return r.result;
+  }
+
+  /** Runs one query with the caller's security context. Also returns the query as sent, for the inspector. */
+  private async runSource(
+    q: { datasourceId: string; type: string; kind: string; sql: string | null; spec: unknown },
+    user: AuthUser, filters: DashboardFilter[], values: FilterValues, time: RunTime,
+  ): Promise<{ result: QueryResult; compiled: string; params?: unknown[] }> {
     const ctx = toSecurityContext(user);
     if (q.kind === 'promql') {
-      const stepMs = autoStepMs(time.to - time.from, time.widthPx);
+      const stepMs = Math.max(autoStepMs(time.to - time.from, time.widthPx), time.minStepMs ?? 0);
       const expr = bindPromFilters(q.sql ?? '', filters, values, stepMs);
-      return this.datasources.promql(q.datasourceId, expr, q.querySpec, { from: time.from, to: time.to, stepMs }, ctx);
+      const result = await this.datasources.promql(q.datasourceId, expr, q.spec, { from: time.from, to: time.to, stepMs }, ctx);
+      return { result, compiled: `${expr}\n# step ${Math.round(stepMs / 1000)}s` };
     }
     if (q.kind === 'sql') {
-      const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.datasource.type), false, time);
-      return this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx);
+      const bound = bindSqlFilters(q.sql ?? '', filters, values, paramStyle(q.type), false, time);
+      return { result: await this.datasources.query(q.datasourceId, bound.sql, bound.values, ctx), compiled: bound.sql, params: bound.values };
     }
-    let spec = q.querySpec as unknown as QuerySpec;
+    let spec = q.spec as unknown as QuerySpec;
     if (filters.some((f) => f.column && values[f.id]?.length)) {
       const table = (await this.datasources.schema(q.datasourceId, ctx)).find((t) => t.name === spec.table);
       spec = applyFiltersToSpec(spec, filters, values, table?.columns.map((c) => c.name) ?? []);
     }
-    return this.datasources.data(q.datasourceId, spec, ctx);
+    // Row rules are added by the data source service, below this point.
+    return { result: await this.datasources.data(q.datasourceId, spec, ctx), compiled: JSON.stringify(spec, null, 2) };
   }
 }

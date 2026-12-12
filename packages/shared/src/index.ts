@@ -76,3 +76,5 @@ export * from './prometheus';
 export * from './field-config';
 export * from './dashboard-io';
 export * from './playlists';
+export * from './expressions';
+export * from './panel-queries';
