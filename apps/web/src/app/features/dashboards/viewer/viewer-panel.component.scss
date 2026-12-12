@@ -185,3 +185,13 @@ tfoot td.foot { font-weight: 600; border-top: 2px solid var(--pvx-border-strong,
   background: var(--pvx-bg-card); border: 1px solid var(--pvx-border); border-radius: 8px; box-shadow: 0 6px 20px rgba(15,23,42,.15); }
 .link-menu button { background: none; border: 0; text-align: left; padding: 6px 10px; border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
 .link-menu button:hover { background: var(--pvx-bg-sunken); }
+
+/* A panel with its own time window says so next to its title. */
+.time-note {
+  font-size: 0.75rem;
+  opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14rem;
+}

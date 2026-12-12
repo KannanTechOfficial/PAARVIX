@@ -331,7 +331,7 @@ export class DashboardsService {
    */
   private async cleanPanelQueries(p: DashboardPanel, title: string, user: AuthUser): Promise<Partial<DashboardPanel>> {
     const queries = panelQueriesOf(p);
-    if (!queries.length) throw new BadRequestException(`Panel "${title}" needs a query`);
+    if (!queries.length) throw new BadRequestException(`Panel "${title}" needs a saved query or a query of its own`);
     const parsed = panelQueriesBlockSchema.safeParse({ queries, expressions: p.expressions, merge: p.merge, queryOptions: p.queryOptions });
     if (!parsed.success) throw new BadRequestException(`Panel "${title}": ${parsed.error.issues[0]?.message ?? 'its queries are not valid'}`);
     const block = parsed.data;

@@ -135,3 +135,18 @@ describe('panel queries', () => {
     expect(thin[10]).toBe(100);
   });
 });
+
+describe('dashboard file version 2', () => {
+  it('upgrades a version 1 panel query into query A', () => {
+    const { readDashboardDocument } = require('../src/dashboard-io');
+    const doc = readDashboardDocument({
+      format: 'paarvix-dashboards', schemaVersion: 1, paarvixVersion: 'x',
+      datasources: [{ ref: 'ds-1', name: 'DB', type: 'postgres' }],
+      queries: [{ ref: 'q-1', name: 'Q', kind: 'sql', datasource: 'ds-1', sql: 'select 1' }],
+      dashboards: [{ uid: 'd1', title: 'Dash', config: { schemaVersion: 2, panels: [{ id: 'p', title: 'T', queryId: 'q-1', viz: { type: 'bar' }, x: 0, y: 0, w: 6, h: 4 }] } }],
+    });
+    expect(doc.schemaVersion).toBe(2);
+    expect(doc.dashboards[0].config.panels[0].queries).toEqual([{ refId: 'A', queryId: 'q-1' }]);
+    expect(doc.dashboards[0].config.panels[0].queryId).toBeUndefined();
+  });
+});

@@ -59,7 +59,7 @@ export function bindQueryRefs(
       skipped.push(p.title || p.id);
       return [];
     }
-    return [{ ...rest, queries: bound }];
+    return [{ ...rest, queryId: bound.find((q) => q.queryId)?.queryId, queries: bound }];
   });
   const filters = (config.filters ?? []).map((f) => {
     const { optionsQueryId: ref, ...rest } = f;
@@ -181,7 +181,7 @@ export class DashboardsIoService {
     }
 
     // Data sources of queries written inside panels: only ones this person may use, by name and type.
-    const inlineRows = await this.prisma.datasource.findMany({ where: { id: { in: [...inlineDs] } }, select: { id: true, name: true, type: true } });
+    const inlineRows = !inlineDs.size ? [] : await this.prisma.datasource.findMany({ where: { id: { in: [...inlineDs] } }, select: { id: true, name: true, type: true } });
     for (const ds of inlineRows) {
       if (dsRefs.has(ds.id)) continue;
       try {

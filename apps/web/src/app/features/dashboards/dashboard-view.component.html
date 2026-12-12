@@ -217,12 +217,8 @@
               }
               @case ('dashlist') {}
               @default {
-                <label class="pvx-field"><span>{{ 'dashboards.query' | translate }}</span>
-                  <select class="pvx-select" [ngModel]="s.panel.queryId" (ngModelChange)="updatePanel(s.panel.id, { queryId: $event })">
-                    @for (q of savedQueries(); track q.id) { <option [value]="q.id">{{ q.name }} · {{ q.datasource.name }}</option> }
-                  </select>
-                  @if (!savedQueries().length) { <small><a routerLink="/queries">{{ 'dashboards.makeQuery' | translate }}</a></small> }
-                </label>
+                <pvx-panel-queries-editor [panel]="s.panel" [savedQueries]="savedQueries()" [sources]="sources()"
+                  [canWriteInline]="auth.can('datasources:query')" (patch)="updatePanel(s.panel.id, $event)" />
                 @if (s.panel.viz.type !== 'table') {
                   <label class="pvx-field"><span>{{ 'dashboards.valueColumn' | translate }}</span>
                     <input class="pvx-input" [ngModel]="s.panel.viz.value" (ngModelChange)="updatePanel(s.panel.id, {}, { value: $event })"
