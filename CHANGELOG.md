@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-alpha] - 2026-12-12
+
 ### Changed
 
 - The database is now upgraded with reviewed SQL migrations (`apps/api/prisma/migrations`) instead of `prisma db push`. Upgrades never drop data on their own; the old `--accept-data-loss` in Docker and install.sh is gone. Existing installs are recognised and carried over automatically. See docs/adr/0004-database-migrations.md.
