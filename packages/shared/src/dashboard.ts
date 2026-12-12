@@ -8,6 +8,7 @@
 import type { DashboardFilter } from './filters';
 import type { PanelVizExtras } from './field-config';
 import type { PanelExpression, PanelMerge, PanelQuery, PanelQueryOptions } from './panel-queries';
+import type { WeekStart } from './time-range';
 
 /** How a panel shows its query's result. */
 export type PanelVizType =
@@ -111,6 +112,12 @@ export interface DashboardPanel {
   section?: string;
   /** Always ask the source, even when it keeps results in the query cache. */
   noCache?: boolean;
+  /** Shown as a tooltip beside the title. Plain text. */
+  description?: string;
+  /** Draw the panel without its card background and border. */
+  transparent?: boolean;
+  /** Links in the panel's header (not to be confused with viz.links, which follow a clicked value). */
+  links?: PanelLink[];
   x: number;
   y: number;
   w: number;
@@ -121,6 +128,46 @@ export interface DashboardPanel {
 export interface DashboardSection {
   id: string;
   title: string;
+  /** Repeat the whole section once per value chosen in this multi-choice filter. */
+  repeat?: string;
+}
+
+/** A link in a panel's header. */
+export interface PanelLink {
+  title: string;
+  url: string;
+  newTab?: boolean;
+}
+
+/**
+ * A link shown above the dashboard: to the dashboards carrying a tag (a menu), or to an address.
+ * keepTime and keepFilters carry the current time range and filter values along.
+ */
+export interface DashboardLink {
+  kind: 'dashboards' | 'url';
+  title: string;
+  /** kind "dashboards": the tag to list. */
+  tag?: string;
+  /** kind "url": an https or http address, or a path in Paarvix such as /dashboards/... */
+  url?: string;
+  keepTime?: boolean;
+  keepFilters?: boolean;
+  newTab?: boolean;
+}
+
+export const MAX_DASHBOARD_LINKS = 10;
+export const MAX_PANEL_LINKS = 5;
+
+/** Links may go to the web (http, https) or to a path inside Paarvix. Never javascript:, data: or a protocol-relative "//host". */
+export function isSafeLinkUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !url || url.length > 2000 || /[\s\u0000-\u001f\u007f]/.test(url)) return false;
+  if (url.startsWith('/')) return !url.startsWith('//') && !url.startsWith('/\\');
+  try {
+    const u = new URL(url);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password;
+  } catch {
+    return false;
+  }
 }
 
 /** Stored in Dashboard.config. Older versions are upgraded on load, so saved dashboards never break. */
@@ -132,6 +179,8 @@ export interface DashboardConfig {
   filters?: DashboardFilter[];
   /** Present when the dashboard shows the time range picker. See time-range.ts. */
   time?: DashboardTimeConfig;
+  /** Links shown above the panels. */
+  links?: DashboardLink[];
 }
 
 export interface DashboardTimeConfig {
@@ -139,6 +188,10 @@ export interface DashboardTimeConfig {
   default?: string;
   /** Auto-refresh used when the address has none, e.g. "30s". */
   refresh?: string;
+  /** "browser" (the viewer's own), "UTC", or a zone such as "Asia/Kolkata". Absent: the viewer's own. */
+  timezone?: string;
+  /** For "this week" and "last week". Absent: Monday. */
+  weekStart?: WeekStart;
 }
 
 export const DASHBOARD_COLUMNS = 12;
@@ -237,5 +290,9 @@ export function upgradeDashboardConfig(raw: DashboardConfig | null | undefined):
     if (role === 'story') storyTaken.add(section);
     return { ...p, section, role };
   });
-  return { schemaVersion: 2, sections, panels: upgraded, filters: raw?.filters ?? [], ...(raw?.time && { time: raw.time }) };
+  return {
+    schemaVersion: 2, sections, panels: upgraded, filters: raw?.filters ?? [],
+    ...(raw?.time && { time: raw.time }),
+    ...(raw?.links?.length && { links: raw.links }),
+  };
 }

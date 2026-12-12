@@ -218,3 +218,30 @@
     <button type="button" class="ghost" (click)="linkMenu.set(null)">{{ 'panelx.links.close' | translate }}</button>
   </div>
 }
+
+<!-- Panel tools: description, header links, view on its own. -->
+@if (hasTools()) {
+  <div class="tools">
+    @if (panel().description) {
+      <button type="button" class="tool" [attr.title]="panel().description" [attr.aria-label]="'links.aboutPanel' | translate: { title: panel().title }"
+        [attr.aria-expanded]="infoOpen()" (click)="infoOpen.set(!infoOpen())"><pvx-icon name="info" [size]="15" /></button>
+    }
+    @if (panel().links?.length) {
+      <button type="button" class="tool" aria-haspopup="menu" [attr.aria-expanded]="headerLinksOpen()" [attr.aria-label]="'links.panelLinks' | translate"
+        (click)="headerLinksOpen.set(!headerLinksOpen())"><pvx-icon name="link" [size]="15" /></button>
+    }
+    @if (canExpand()) {
+      <button type="button" class="tool" (click)="expand.emit()" [attr.aria-pressed]="expanded()"
+        [attr.aria-label]="(expanded() ? 'links.leaveFull' : 'links.viewFull') | translate: { title: panel().title }"
+        [attr.title]="(expanded() ? 'links.leaveFull' : 'links.viewFull') | translate: { title: panel().title }"><pvx-icon [name]="expanded() ? 'close' : 'expand'" [size]="15" /></button>
+    }
+  </div>
+  @if (infoOpen() && panel().description) { <p class="about" role="note">{{ panel().description }}</p> }
+  @if (headerLinksOpen() && panel().links?.length) {
+    <div class="link-menu header-links" role="menu" (keydown.escape)="headerLinksOpen.set(false)">
+      @for (l of panel().links!; track $index) {
+        <a role="menuitem" [href]="l.url" [attr.target]="l.newTab ? '_blank' : null" rel="noopener noreferrer">{{ l.title }}</a>
+      }
+    </div>
+  }
+}

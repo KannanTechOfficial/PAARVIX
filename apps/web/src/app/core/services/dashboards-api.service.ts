@@ -95,7 +95,7 @@ export class DashboardsApiService {
     return this.http.post<PanelInspectResult>(`/api/dashboards/${encodeURIComponent(id)}/panels/${encodeURIComponent(panelId)}/inspect`, { filters: filters ?? {} });
   }
   filterOptions(id: string, filterId: string, asRole?: string | null, filters?: FilterValues) {
-    return this.http.post<{ options: string[] }>(`/api/dashboards/${encodeURIComponent(id)}/filters/${encodeURIComponent(filterId)}/options`, { filters: filters ?? {} }, { params: this.params(asRole) });
+    return this.http.post<{ options: string[]; labels?: Record<string, string> }>(`/api/dashboards/${encodeURIComponent(id)}/filters/${encodeURIComponent(filterId)}/options`, { filters: filters ?? {} }, { params: this.params(asRole) });
   }
   folders() { return this.http.get<FolderItem[]>('/api/folders'); }
   createFolder(body: { name: string; parentId?: string | null; roleIds?: string[]; permissions?: FolderGrant[] }) { return this.http.post<FolderItem>('/api/folders', body); }
@@ -148,6 +148,10 @@ export class DashboardsApiService {
   /** Dashboards as code: one or more dashboards (or all) as a portable JSON file. */
   exportFile(body: { ids?: string[]; all?: boolean; includeQueries?: boolean }) {
     return this.http.post<DashboardDocument & { warnings: string[] }>('/api/dashboards/io/export', body);
+  }
+  /** The same file as YAML text. */
+  exportYaml(body: { ids?: string[]; all?: boolean; includeQueries?: boolean }) {
+    return this.http.post<{ text: string; warnings: string[] }>('/api/dashboards/io/export/yaml', body);
   }
   previewImport(text: string) { return this.http.post<ImportPreview>('/api/dashboards/io/preview', { text }); }
   runImport(body: ImportRequest) {

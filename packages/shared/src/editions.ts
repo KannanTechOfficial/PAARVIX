@@ -57,6 +57,7 @@ export const FEATURES = {
   'monitoring.self': { edition: 'community', label: 'Paarvix monitors itself: Prometheus /metrics, health and readiness checks', built: true },
   'api.tokens': { edition: 'community', label: 'Service accounts, API tokens and a documented REST API with OpenAPI', built: true },
   'teams.permissions': { edition: 'community', label: 'Teams with team admins, and folder view, edit and admin permissions for roles, teams and people', built: true },
+  'dashboards.variables': { edition: 'community', label: 'More filter types (text, constant, interval, data source, ad hoc), built-ins, time zones and Indian financial year ranges, dashboard and panel links, single-panel view, section repeat, YAML files', built: true },
 
   // Pro.
   'reports.scheduled': { edition: 'pro', label: 'Scheduled PDF and Excel reports by email', built: false },

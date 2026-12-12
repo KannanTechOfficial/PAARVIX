@@ -327,7 +327,7 @@ export class ShareService {
       if (frozen.warning === 'error') throw new BadRequestException(frozen.error ?? 'The panel could not be loaded');
       return frozen;
     }
-    return this.dashboards.runPanel(link.dashboard.config, panelId, await this.scopeUser(link), rawFilters);
+    return this.dashboards.runPanel(link.dashboard.config, panelId, await this.scopeUser(link), rawFilters, link.dashboard.title);
   }
 
   async filterOptions(token: string, filterId: string, rawFilters: unknown, ip: string, parent: string | null | undefined, key: string | undefined) {
@@ -338,6 +338,6 @@ export class ShareService {
       const values = (link.snapshot.filters ?? {}) as Record<string, string[]>;
       return { options: Array.isArray(values[filterId]) ? values[filterId] : [] };
     }
-    return this.dashboards.runFilterOptions(link.dashboard.config, filterId, await this.scopeUser(link), rawFilters);
+    return this.dashboards.runFilterOptions(link.dashboard.config, filterId, await this.scopeUser(link), rawFilters, link.dashboard.title);
   }
 }

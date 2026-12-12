@@ -35,6 +35,14 @@ unsafe image or a page from a site your admin does not allow is refused.
 
 Limits: about 900 KB per file, 200 dashboards, 1000 queries.
 
+## YAML
+
+The same file can be written as YAML, which is easier to read and to review in Git. Open a dashboard and
+press the **YAML** button. Import accepts JSON or YAML (a file starting with `{` is read as JSON). YAML is
+read with plain types only, duplicate keys and prototype keys are refused, and aliases are limited.
+A data source picker filter's list of sources is not written to the file; the importing server offers
+its own sources of that type.
+
 ## File format
 
 ```json

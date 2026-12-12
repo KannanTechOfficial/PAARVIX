@@ -42,7 +42,7 @@ export type ViewerLayout = 'desktop' | 'phone' | 'wall';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe, NgxEchartsDirective, IconComponent, NgTemplateOutlet, DashListPanelComponent, PanelInspectorComponent],
   providers: [provideEchartsCore({ echarts })],
-  host: { '[class]': '"vp role-" + role() + " lay-" + layout()' },
+  host: { '[class]': '"vp role-" + role() + " lay-" + layout() + (panel().transparent ? " transparent" : "") + (hasTools() ? " has-tools" : "")' },
   templateUrl: './viewer-panel.component.html',
   styleUrl: './viewer-panel.component.scss',
 })
@@ -61,6 +61,14 @@ export class ViewerPanelComponent implements OnChanges {
   /** Phone: a detail table opens full screen in a sheet. */
   readonly openDetail = output<{ panel: DashboardPanel; data: PanelData }>();
   readonly loaded = output<PanelData>();
+  /** Offer the "view on its own" button. The canvas decides; TV and share pages do not offer it. */
+  readonly canExpand = input(false);
+  readonly expanded = input(false);
+  readonly expand = output<void>();
+  /** The description, opened by tap on touch screens (a tooltip needs a pointer). */
+  readonly infoOpen = signal(false);
+  readonly headerLinksOpen = signal(false);
+  readonly hasTools = computed(() => this.layout() !== 'wall' && (!!this.panel().description || !!this.panel().links?.length || this.canExpand()));
 
   private readonly data = inject(PanelDataService);
   private readonly theme = inject(ThemeService);

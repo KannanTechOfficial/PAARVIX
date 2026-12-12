@@ -13,15 +13,16 @@ import {
 
 /**
  * The layout and panel settings without anything that points at live data: saved query ids become a
- * marker (and queries written in a panel, expressions and query options are dropped), query-driven filter choices lose their query, and data links are dropped (they lead to live pages).
+ * marker (and queries written in a panel, expressions and query options are dropped), query-driven filter choices lose their query, and data, panel header and dashboard links are dropped (they lead to live pages).
  */
 export function stripConfig(cfg: DashboardConfig): DashboardConfig {
+  const { links: _dashLinks, ...base } = cfg;
   return {
-    ...cfg,
+    ...base,
     panels: cfg.panels.map((p) => {
       const { links: _links, ...viz } = p.viz;
       // Queries written in the panel hold SQL or PromQL, and expressions name them: neither is kept.
-      const { queries: _q, expressions: _e, merge: _m, queryOptions: _o, ...rest } = p;
+      const { queries: _q, expressions: _e, merge: _m, queryOptions: _o, links: _l, ...rest } = p;
       return { ...rest, queryId: panelQueriesOf(p).length ? SNAPSHOT_QUERY_MARK : undefined, viz };
     }),
     filters: (cfg.filters ?? []).map((f) => {

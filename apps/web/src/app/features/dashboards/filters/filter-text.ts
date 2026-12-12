@@ -7,7 +7,7 @@
 
 import type { Params } from '@angular/router';
 import type { TranslateService } from '@ngx-translate/core';
-import { DATE_PRESETS, type DashboardFilter, type FilterValues } from '@paarvix/shared';
+import { ALL_VALUE, AUTO_INTERVAL, DATE_PRESETS, type DashboardFilter, type FilterValues, parseAdhoc, visibleFilters } from '@paarvix/shared';
 
 /** DD-MM-YYYY, the Indian way of writing a date. */
 export function indianDate(iso: string): string {
@@ -26,15 +26,24 @@ export function dateText(value: string | undefined, t: TranslateService): string
   return value;
 }
 
-export function valueText(f: DashboardFilter, v: string[] | undefined, t: TranslateService): string {
+/** One ad hoc condition in words: "dept = CSE". */
+export function adhocWords(raw: string, t: TranslateService): string {
+  const c = parseAdhoc(raw);
+  return c ? `${c.key} ${t.instant('filters.ops.' + c.op)} ${c.value}` : raw;
+}
+
+export function valueText(f: DashboardFilter, v: string[] | undefined, t: TranslateService, labels: Record<string, string> = {}): string {
   if (f.type === 'date') return dateText(v?.[0], t);
-  if (!v?.length) return t.instant('filters.all');
+  if (f.type === 'interval') return !v?.length || v[0] === AUTO_INTERVAL ? t.instant('filters.auto') : v[0];
+  if (f.type === 'adhoc') return v?.length ? v.map((x) => adhocWords(x, t)).join(' · ') : t.instant('filters.none');
+  if (f.type === 'datasource') return v?.length ? labels[v[0]] ?? v[0] : t.instant('filters.sourceDefault');
+  if (!v?.length || v[0] === ALL_VALUE) return t.instant('filters.all');
   return v.length <= 2 ? v.join(', ') : t.instant('filters.nChosen', { count: v.length });
 }
 
 /** One line for screens that only show the filters, such as a TV: "Department: CSE · Period: Last 30 days". */
 export function filterSummary(filters: DashboardFilter[], values: FilterValues, t: TranslateService): string {
-  return filters
+  return visibleFilters(filters)
     .filter((f) => f.type === 'date' || values[f.id]?.length)
     .map((f) => `${f.label}: ${valueText(f, values[f.id], t)}`)
     .join(' · ');
@@ -44,6 +53,7 @@ export function filterSummary(filters: DashboardFilter[], values: FilterValues, 
 export function filterParams(filters: DashboardFilter[], given: FilterValues): Params {
   const out: Params = {};
   for (const f of filters) {
+    if (f.type === 'constant') continue;
     const key = `f.${f.id}`;
     if (!Object.prototype.hasOwnProperty.call(given, f.id)) out[key] = null;
     else out[key] = given[f.id].length ? given[f.id] : '';

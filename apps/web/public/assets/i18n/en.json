@@ -956,12 +956,16 @@
       "this_month": "This month",
       "last_month": "Last month",
       "this_year": "This year",
-      "last_year": "Last year"
+      "last_year": "Last year",
+      "this_fiscal_year": "This financial year (Apr–Mar)",
+      "last_fiscal_year": "Last financial year",
+      "this_fiscal_quarter": "This financial quarter",
+      "last_fiscal_quarter": "Last financial quarter"
     },
     "editTitle": "Filters",
     "addSelect": "Dropdown",
     "addDate": "Date range",
-    "editHint": "Viewers pick values above the panels. A builder query is narrowed when its table has the filter's column. In SQL, write {{name}} for the chosen values (e.g. IN ({{name}})), {{name_set}} for \"something is chosen\", and {{name_from}} / {{name_to}} for dates. Values are always sent as safe parameters.",
+    "editHint": "Viewers pick values above the panels. A builder query is narrowed when its table has the filter's column. In SQL, write {{name}} for the chosen values (e.g. IN ({{name}})), {{name_set}} for \"something is chosen\", and {{name_from}} / {{name_to}} for dates. Built-ins: {{range.from}}, {{range.to}}, {{range.interval}}, {{dashboard.name}}, {{user.name}}, {{user.login}}. Values are always sent as safe parameters.",
     "label": "Label",
     "id": "Name in SQL and links",
     "column": "Column",
@@ -977,7 +981,57 @@
     "defaultHint": "Comma-separated, or empty for all",
     "moveUp": "Move up",
     "moveDown": "Move down",
-    "remove": "Remove filter"
+    "remove": "Remove filter",
+    "types": {
+      "date": "Date range",
+      "select": "Dropdown",
+      "text": "Text box",
+      "constant": "Constant (hidden)",
+      "interval": "Interval",
+      "datasource": "Data source picker",
+      "adhoc": "Ad hoc conditions"
+    },
+    "newType": "Kind of filter",
+    "add": "Add filter",
+    "auto": "Auto",
+    "none": "None",
+    "sourceDefault": "As saved",
+    "removeCondition": "Remove condition {{what}}",
+    "adhocKey": "Column",
+    "adhocOp": "Comparison",
+    "adhocValue": "Value",
+    "addCondition": "Add",
+    "ops": {
+      "eq": "=",
+      "ne": "≠",
+      "lt": "<",
+      "gt": ">",
+      "lte": "≤",
+      "gte": "≥",
+      "contains": "contains"
+    },
+    "constantValue": "Value",
+    "constantHint": "Viewers never see or change it. Use it as {{name}} in queries.",
+    "intervals": "Intervals offered",
+    "intervalsHint": "Comma-separated, e.g. 1m, 5m, 1h, 1d. Use {{name}} for the text or {{name_seconds}} for seconds.",
+    "autoInterval": "Offer \"Auto\" (worked out from the time range)",
+    "sourceType": "Type of data source",
+    "sourceTypeHint": "Panels whose query uses this type run on the source the viewer picks. Viewers can pick only the sources of this type that you can use.",
+    "adhocKeys": "Columns viewers may filter on",
+    "adhocKeysHint": "Comma-separated column or label names. In SQL write WHERE {{name}}; in PromQL metric{job=\"x\",{{name}}}.",
+    "includeAll": "Offer \"All\"",
+    "allValue": "Value for \"All\" (optional)",
+    "allValueHint": "Empty: \"All\" narrows nothing. Otherwise {{name}} becomes this value, e.g. %.",
+    "regex": "Keep choices matching (regular expression)",
+    "regexHint": "Optional. A part in brackets becomes the choice, e.g. ^dept-(.*)$.",
+    "sort": "Order of choices",
+    "sorts": {
+      "none": "As given",
+      "asc": "A to Z",
+      "desc": "Z to A",
+      "num-asc": "Smallest number first",
+      "num-desc": "Largest number first"
+    }
   },
   "share": {
     "title": "Share",
@@ -1309,7 +1363,17 @@
       "1h": "Last hour",
       "6h": "Last 6 hours",
       "24h": "Last 24 hours",
-      "7d": "Last 7 days"
+      "7d": "Last 7 days",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "this_week": "This week",
+      "last_week": "Last week",
+      "this_month": "This month",
+      "last_month": "Last month",
+      "this_fq": "This financial quarter",
+      "last_fq": "Last financial quarter",
+      "this_fy": "This financial year (Apr–Mar)",
+      "last_fy": "Last financial year"
     },
     "every": {
       "off": "No auto-refresh",
@@ -1318,7 +1382,17 @@
       "1m": "Every minute",
       "5m": "Every 5 minutes"
     },
-    "showPicker": "Show a time range picker and auto-refresh"
+    "showPicker": "Show a time range picker and auto-refresh",
+    "relative": "Recent",
+    "calendar": "Calendar",
+    "zone": "Time zone",
+    "zoneBrowser": "Each viewer's own",
+    "weekStart": "Week starts on",
+    "week": {
+      "monday": "Monday",
+      "sunday": "Sunday",
+      "saturday": "Saturday"
+    }
   },
   "uptime": {
     "title": "Website checks",
@@ -1383,7 +1457,8 @@
       "created": "Created",
       "overwritten": "Replaced",
       "copied": "New copy"
-    }
+    },
+    "exportYaml": "Download as YAML (dashboards as code)"
   },
   "browse": {
     "all": "All dashboards",
@@ -1725,5 +1800,33 @@
       "downloadJson": "Download JSON",
       "downloadCsv": "Download CSV"
     }
+  },
+  "links": {
+    "title": "Dashboard links",
+    "hint": "Shown above the panels: a menu of dashboards with a tag, or an address.",
+    "kind": "Link to",
+    "kindTag": "Dashboards with a tag",
+    "kindUrl": "An address",
+    "linkTitle": "Title",
+    "tag": "Tag",
+    "url": "Address",
+    "badUrl": "Use an https or http address, or a Paarvix path starting with /.",
+    "keepTime": "Keep the time range",
+    "keepFilters": "Keep the filters",
+    "newTab": "Open in a new tab",
+    "remove": "Remove link",
+    "add": "Add link",
+    "noneTagged": "No other dashboards tagged {{tag}}",
+    "panelExtras": "Description and links",
+    "description": "Description",
+    "descriptionHint": "Shown when a viewer points at or taps the i beside the title.",
+    "transparent": "Transparent background",
+    "panelLinks": "Panel links",
+    "aboutPanel": "About {{title}}",
+    "viewFull": "View {{title}} on its own",
+    "leaveFull": "Back to the dashboard from {{title}}",
+    "sectionRepeat": "Repeat this section",
+    "noRepeat": "No repeat",
+    "repeatFor": "Once per {{name}}"
   }
 }
