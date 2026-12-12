@@ -10,7 +10,7 @@ import {
   viewChild, viewChildren,
 } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
-import { type DashboardConfig, type DashboardPanel, type DashboardSection, type FilterValues, MAX_REPEATS, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
+import { ALL_VALUE, type DashboardConfig, type DashboardPanel, type DashboardSection, type FilterValues, MAX_REPEATS, byReadingOrder, upgradeDashboardConfig } from '@paarvix/shared';
 import { rememberDashboardVisit } from './dash-list-panel.component';
 import type { ShareAccess } from '../../../core/services/share-api.service';
 import type { PanelData } from '../../../core/services/panel-data.service';
@@ -53,6 +53,11 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly filters = input<FilterValues>({});
   readonly share = input<ShareAccess | null>(null);
   readonly refresh = output<void>();
+  /** One panel on its own, full size (its key; repeat clones have their own). Null shows the whole dashboard. */
+  readonly viewPanel = input<string | null>(null);
+  /** Asks the page to show a panel on its own, or (null) to go back. Pages without this leave the button out. */
+  readonly viewPanelChange = output<string | null>();
+  readonly canExpand = input(false);
 
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly zone = inject(NgZone);
@@ -77,24 +82,54 @@ export class DashboardCanvasComponent implements AfterViewInit, OnDestroy {
   readonly sections = computed<SectionView[]>(() => {
     const cfg = upgradeDashboardConfig(this.config());
     return cfg.sections
-      .map((section) => {
-        const own = cfg.panels.filter((p) => p.section === section.id).sort(byReadingOrder).flatMap((p) => this.repeated(p));
+      .flatMap((section) => this.repeatedSection(section))
+      .map(({ section, base, filters }) => {
+        const own = cfg.panels.filter((p) => p.section === base).sort(byReadingOrder).flatMap((p) => this.repeated(p, filters, section.id === base ? '' : section.id));
         const of = (role: string) => own.filter((p) => p.role === role);
         return { section, headlines: of('headline'), stories: of('story'), supporting: of('supporting'), details: of('detail'), notes: of('note') };
       })
       .filter((s) => s.headlines.length + s.stories.length + s.supporting.length + s.details.length + s.notes.length > 0);
   });
+
+  /** A repeating section becomes one section per value chosen in its multi-choice filter, each narrowed to that value. */
+  private repeatedSection(section: DashboardSection): { section: DashboardSection; base: string; filters: FilterValues }[] {
+    const id = section.repeat;
+    const chosen = id ? (this.filters()[id] ?? []).filter((v) => v !== ALL_VALUE) : [];
+    if (!id || !chosen.length) return [{ section, base: section.id, filters: this.filters() }];
+    return chosen.slice(0, MAX_REPEATS).map((value) => ({
+      section: { ...section, id: `${section.id}::${value}`, title: section.title ? `${section.title} · ${value}` : value },
+      base: section.id,
+      filters: { ...this.filters(), [id]: [value] },
+    }));
+  }
+
+  /** Every panel on screen, for showing one on its own. */
+  private readonly allShown = computed(() => this.sections().flatMap((s) => [...s.headlines, ...s.stories, ...s.supporting, ...s.details, ...s.notes]));
+  readonly single = computed(() => {
+    const key = this.viewPanel();
+    return key ? this.allShown().find((p) => this.keyOf(p) === key) ?? null : null;
+  });
+
+  toggleView(p: DashboardPanel) {
+    this.viewPanelChange.emit(this.viewPanel() === this.keyOf(p) ? null : this.keyOf(p));
+  }
   /** Repeat clones: the clone's own filter values and a unique key. */
   private readonly clones = new WeakMap<DashboardPanel, { key: string; filters: FilterValues }>();
 
   /** A repeating panel becomes one panel per value chosen in its multi-select filter, each narrowed to that value. */
-  private repeated(p: DashboardPanel): DashboardPanel[] {
+  private repeated(p: DashboardPanel, base: FilterValues, prefix: string): DashboardPanel[] {
     const id = p.viz.repeat;
-    const chosen = id ? this.filters()[id] ?? [] : [];
-    if (!id || chosen.length < 1) return [p];
+    const chosen = id ? (base[id] ?? []).filter((v) => v !== ALL_VALUE) : [];
+    const keyBase = prefix ? `${prefix}/${p.id}` : p.id;
+    if (!id || chosen.length < 1) {
+      if (!prefix) return [p];
+      const clone: DashboardPanel = { ...p };
+      this.clones.set(clone, { key: keyBase, filters: base });
+      return [clone];
+    }
     return chosen.slice(0, MAX_REPEATS).map((value) => {
       const clone: DashboardPanel = { ...p, title: p.title ? `${p.title} · ${value}` : value };
-      this.clones.set(clone, { key: `${p.id}::${value}`, filters: { ...this.filters(), [id]: [value] } });
+      this.clones.set(clone, { key: `${keyBase}::${value}`, filters: { ...base, [id]: [value] } });
       return clone;
     });
   }

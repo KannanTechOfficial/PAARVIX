@@ -121,3 +121,6 @@ gridster-item {
   // Previewing as someone and wall displays are laptop tasks.
   .as, .tv { display: none; }
 }
+
+.yaml { font: 700 10px var(--pvx-font-code); letter-spacing: .02em; }
+.section-row .repeat { width: auto; max-width: 200px; }

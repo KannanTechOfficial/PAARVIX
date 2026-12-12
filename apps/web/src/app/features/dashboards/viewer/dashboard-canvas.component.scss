@@ -112,3 +112,7 @@
 }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+
+// One panel on its own: the whole width and most of the screen's height.
+.single { display: flex; flex-direction: column; min-height: calc(100dvh - 220px); padding: 16px; border-radius: 16px; background: var(--pvx-bg-card); }
+.single pvx-viewer-panel { flex: 1; --vp-chart: calc(100dvh - 320px); --vp-chart-small: calc(100dvh - 320px); }

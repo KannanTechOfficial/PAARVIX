@@ -74,6 +74,9 @@
             <button type="button" class="pvx-btn icon-only" (click)="downloadJson()" [disabled]="exportingJson()"
               [attr.aria-label]="'dashboardIo.exportOne' | translate" [attr.title]="'dashboardIo.exportOne' | translate">
               <pvx-icon name="code" [size]="18" /></button>
+            <button type="button" class="pvx-btn icon-only" (click)="downloadYaml()" [disabled]="exportingJson()"
+              [attr.aria-label]="'dashboardIo.exportYaml' | translate" [attr.title]="'dashboardIo.exportYaml' | translate">
+              <span class="yaml" aria-hidden="true">YAML</span></button>
           }
           <a class="pvx-btn icon-only tv" [routerLink]="['/tv', d.id]" [queryParams]="tvParams()" [attr.aria-label]="'dashboards.tv' | translate" [attr.title]="'dashboards.tv' | translate">
             <pvx-icon name="tv" [size]="18" /></a>
@@ -98,6 +101,20 @@
             <input class="pvx-input" [(ngModel)]="description" (ngModelChange)="record('description')" maxlength="300" /></label>
           <label class="pvx-check"><input type="checkbox" [ngModel]="editShowTime()" (ngModelChange)="editShowTime.set($event)" />
             <span>{{ 'time.showPicker' | translate }}</span></label>
+          @if (editShowTime()) {
+            <div class="pair">
+              <label class="pvx-field"><span>{{ 'time.zone' | translate }}</span>
+                <select class="pvx-select" [ngModel]="editTimezone()" (ngModelChange)="editTimezone.set($event)">
+                  <option value="browser">{{ 'time.zoneBrowser' | translate }}</option>
+                  @for (z of zones; track z) { <option [value]="z">{{ z }}</option> }
+                </select></label>
+              <label class="pvx-field"><span>{{ 'time.weekStart' | translate }}</span>
+                <select class="pvx-select" [ngModel]="editWeekStart()" (ngModelChange)="editWeekStart.set($event)">
+                  @for (w of weekStarts; track w) { <option [value]="w">{{ 'time.week.' + w | translate }}</option> }
+                </select></label>
+            </div>
+          }
+          <pvx-dashboard-links-editor [(links)]="editLinks" />
           <fieldset>
             <legend>{{ 'dashboards.sections' | translate }}</legend>
             <p class="hint">{{ 'dashboards.sectionsHint' | translate }}</p>
@@ -106,6 +123,12 @@
                 <div class="section-row">
                   <input class="pvx-input" [ngModel]="sec.title" (ngModelChange)="renameSection(sec.id, $event)" maxlength="60"
                     [placeholder]="'dashboards.sectionN' | translate: { n: i + 1 }" [attr.aria-label]="'dashboards.sectionName' | translate" />
+                  @if (repeatFilters().length) {
+                    <select class="pvx-select repeat" [ngModel]="sec.repeat ?? ''" (ngModelChange)="setSectionRepeat(sec.id, $event)" [attr.aria-label]="'links.sectionRepeat' | translate">
+                      <option value="">{{ 'links.noRepeat' | translate }}</option>
+                      @for (f of repeatFilters(); track f.id) { <option [value]="f.id">{{ 'links.repeatFor' | translate: { name: f.label } }}</option> }
+                    </select>
+                  }
                   @if (sections().length > 1) {
                     <button type="button" class="pvx-btn small ghost" (click)="removeSection(sec.id)" [attr.aria-label]="'dashboards.removeSection' | translate"><pvx-icon name="close" [size]="16" /></button>
                   }
@@ -310,6 +333,8 @@
                 }
               }
             }
+            <pvx-panel-extras-editor [description]="s.panel.description" [transparent]="s.panel.transparent" [panelLinks]="s.panel.links"
+              (changed)="setPanelExtras(s.panel.id, $event)" />
             <pvx-panel-options-editor [viz]="s.panel.viz" [filters]="editFilters()" (patch)="updatePanel(s.panel.id, {}, $event)" />
             <button type="button" class="pvx-btn danger small" (click)="removePanel(s.panel.id)">{{ 'dashboards.removePanel' | translate }}</button>
           </aside>
@@ -319,11 +344,14 @@
       @if (showShare() && d.canEdit) {
         <pvx-share-panel [dashboardId]="d.id" [title]="d.title" [roles]="roles()" (closed)="showShare.set(false)" />
       }
-      @if (filters().length && !kiosk()) {
+      @if (links().length && !kiosk()) {
+        <pvx-dashboard-links [links]="links()" [params]="addressParams()" [selfId]="d.id" />
+      }
+      @if (barFilters().length && !kiosk()) {
         <pvx-filter-bar [filters]="filters()" [values]="filterValues()" [loader]="loadOptions" (changed)="setFilters($event)" (reset)="resetFilters()" />
       }
       @if (timeConfig() && !kiosk()) {
-        <pvx-time-range-bar [value]="timeValue()" [refresh]="refreshValue()" (changed)="setTime($event)" (refreshChange)="setRefresh($event)" />
+        <pvx-time-range-bar [value]="timeValue()" [refresh]="refreshValue()" [options]="timeOptions()" [zoneLabel]="zoneLabel()" (changed)="setTime($event)" (refreshChange)="setRefresh($event)" />
       }
       @if (panels().length === 0) {
         <div class="pvx-empty">
@@ -332,7 +360,8 @@
         </div>
       } @else {
         <!-- Composed for the screen it is on: see dashboard-canvas. -->
-        <pvx-dashboard-canvas [dashboardId]="d.id" [config]="d.config" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="panelFilters()" (refresh)="refresh()" />
+        <pvx-dashboard-canvas [dashboardId]="d.id" [config]="d.config" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="panelFilters()" (refresh)="refresh()"
+          [canExpand]="!kiosk()" [viewPanel]="viewPanel()" (viewPanelChange)="setView($event)" />
       }
     }
   } @else if (!error()) {

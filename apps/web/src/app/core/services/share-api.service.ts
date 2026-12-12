@@ -62,6 +62,6 @@ export class ShareApiService {
   }
 
   filterOptions(a: ShareAccess, filterId: string, filters: FilterValues) {
-    return this.http.post<{ options: string[] }>(`${this.base(a.token)}/filters/${encodeURIComponent(filterId)}/options`, { filters }, { headers: this.headers(a) });
+    return this.http.post<{ options: string[]; labels?: Record<string, string> }>(`${this.base(a.token)}/filters/${encodeURIComponent(filterId)}/options`, { filters }, { headers: this.headers(a) });
   }
 }

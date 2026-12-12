@@ -38,7 +38,7 @@ type Result = ImportResult & { failed: { uid: string; title: string; error: stri
         <section class="pvx-panel step" aria-labelledby="io-step1">
           <h2 id="io-step1">{{ 'dashboardIo.step1' | translate }}</h2>
           <label class="pvx-field"><span>{{ 'dashboardIo.chooseFile' | translate }}</span>
-            <input type="file" accept="application/json,.json" (change)="pick($event)" /></label>
+            <input type="file" accept="application/json,.json,.yaml,.yml,application/yaml,text/yaml" (change)="pick($event)" /></label>
           <label class="pvx-field"><span>{{ 'dashboardIo.orPaste' | translate }}</span>
             <textarea class="pvx-input code" rows="8" name="text" [ngModel]="text()" (ngModelChange)="setText($event)" spellcheck="false"></textarea></label>
           <small>{{ 'dashboardIo.limit' | translate: { kb: limitKb } }}</small>

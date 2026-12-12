@@ -14,3 +14,8 @@ export function downloadDashboardFile(doc: DashboardDocument & { warnings?: stri
   const blob = new Blob([JSON.stringify(file, null, 2) + '\n'], { type: 'application/json' });
   download(blob, fileName(title, 'paarvix.json'));
 }
+
+/** Saves a dashboard file exported as YAML. */
+export function downloadDashboardYaml(text: string, title: string) {
+  download(new Blob([text], { type: 'application/yaml' }), fileName(title, 'paarvix.yaml'));
+}

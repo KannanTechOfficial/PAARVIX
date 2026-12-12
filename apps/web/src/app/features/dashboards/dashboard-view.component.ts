@@ -15,7 +15,10 @@ import {
   CHART_VIZ_TYPES, MAX_IMAGE_DATA_URL, MAX_THRESHOLDS, type PanelThreshold, type PanelVizType, THRESHOLD_TONES,
   defaultRole, effectiveFilterValues, filterValuesFromParams, isEmbedAllowed, needsQuery, upgradeDashboardConfig,
   DEFAULT_TIME_RANGE, TIME_KEY, refreshMs, resolveTimeRange,
+  DEFAULT_TIME_ZONE, type DashboardLink, type PanelLink, TZ_KEY, type TimeOptions, WEEK_STARTS, type WeekStart, isTimeZone, visibleFilters,
 } from '@paarvix/shared';
+import { DashboardLinksComponent } from './links/dashboard-links.component';
+import { DashboardLinksEditorComponent, PanelExtrasEditorComponent } from './links/links-editor.component';
 import { TimeRangeBarComponent } from './time/time-range-bar.component';
 import { CompactType, DisplayGrid, Gridster, type GridsterConfig, GridsterItem, type GridsterItemConfig, GridType } from 'angular-gridster2';
 import { AuthService } from '../../core/services/auth.service';
@@ -28,7 +31,7 @@ import { AppBarService } from '../../core/services/app-bar.service';
 import { DashboardCanvasComponent } from './viewer/dashboard-canvas.component';
 import { ThemeService } from '../../core/services/theme.service';
 import { downloadDataUrl, fileName } from '../../core/export/export';
-import { downloadDashboardFile } from './io/dashboard-file';
+import { downloadDashboardFile, downloadDashboardYaml } from './io/dashboard-file';
 import { History } from '../../core/history/history';
 import { EmbedsService } from '../../core/services/embeds.service';
 import { FilterBarComponent, type OptionsLoader } from './filters/filter-bar.component';
@@ -62,6 +65,7 @@ const newId = () => `p${Math.random().toString(36).slice(2, 10)}`;
   imports: [
     FormsModule, RouterLink, TranslatePipe, IconComponent, PanelComponent, Gridster, GridsterItem, DashboardCanvasComponent,
     FilterBarComponent, FilterEditorComponent, SharePanelComponent, PanelOptionsEditorComponent, TimeRangeBarComponent,
+    DashboardLinksComponent, DashboardLinksEditorComponent, PanelExtrasEditorComponent,
   ],
   templateUrl: './dashboard-view.component.html',
   styleUrl: './dashboard-view.component.scss',
@@ -98,6 +102,23 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
       next: (doc) => {
         downloadDashboardFile(doc, d.title);
         if (doc.warnings.length) this.error.set(doc.warnings.join(' · '));
+        this.exportingJson.set(false);
+      },
+      error: (e) => {
+        this.error.set(errorText(e));
+        this.exportingJson.set(false);
+      },
+    });
+  }
+  /** The same file as YAML, easier to read and review in Git. */
+  downloadYaml() {
+    const d = this.dashboard();
+    if (!d) return;
+    this.exportingJson.set(true);
+    this.api.exportYaml({ ids: [d.id] }).subscribe({
+      next: (r) => {
+        downloadDashboardYaml(r.text, d.title);
+        if (r.warnings.length) this.error.set(r.warnings.join(' · '));
         this.exportingJson.set(false);
       },
       error: (e) => {
@@ -172,6 +193,18 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
   /** ?kiosk=1: the dashboard alone, without its header and bars (the shell hides the menu). Esc leaves. */
   readonly kiosk = computed(() => this.query()?.get('kiosk') === '1');
   readonly filters = computed<DashboardFilter[]>(() => upgradeDashboardConfig(this.dashboard()?.config).filters);
+  readonly barFilters = computed(() => visibleFilters(this.filters()));
+  readonly links = computed<DashboardLink[]>(() => upgradeDashboardConfig(this.dashboard()?.config).links ?? []);
+  /** The address parameters, for links that carry the time range and filters along. */
+  readonly addressParams = computed<Record<string, string[]>>(() => {
+    const q = this.query();
+    return q ? Object.fromEntries(q.keys.map((k) => [k, q.getAll(k)])) : {};
+  });
+  /** ?view=<panel>: one panel on its own. Esc goes back. */
+  readonly viewPanel = computed(() => this.query()?.get('view') || null);
+  setView(key: string | null) {
+    this.router.navigate([], { queryParams: { view: key }, queryParamsHandling: 'merge' });
+  }
   /** What the address says. Absent filters fall back to their defaults in filterValues. */
   readonly givenFilters = computed<FilterValues>(() => {
     const q = this.query();
@@ -188,6 +221,12 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
 
   // ---------- time range and auto-refresh (address: t and refresh) ----------
   readonly timeConfig = computed(() => upgradeDashboardConfig(this.dashboard()?.config).time ?? null);
+  /** The dashboard's zone ("browser" or none: the viewer's own) and week start, for calendar ranges. */
+  readonly timeOptions = computed<TimeOptions>(() => {
+    const tz = this.timeConfig()?.timezone;
+    return { timeZone: tz && tz !== 'browser' ? tz : browserZone(), weekStart: this.timeConfig()?.weekStart };
+  });
+  readonly zoneLabel = computed(() => (this.timeOptions().timeZone !== browserZone() ? this.timeOptions().timeZone ?? '' : ''));
   readonly timeValue = computed(() => {
     const t = this.query()?.get('t');
     return t && resolveTimeRange(t) ? t : this.timeConfig()?.default ?? DEFAULT_TIME_RANGE;
@@ -197,8 +236,18 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     return r && (r === 'off' || refreshMs(r)) ? r : this.timeConfig()?.refresh ?? 'off';
   });
   /** Filter values plus the time range, which the server reads from the reserved $time key. */
-  readonly panelFilters = computed<FilterValues>(() => (this.timeConfig() ? { ...this.filterValues(), [TIME_KEY]: [this.timeValue()] } : this.filterValues()));
+  readonly panelFilters = computed<FilterValues>(() => (this.timeConfig()
+    ? { ...this.filterValues(), [TIME_KEY]: [this.timeValue()], [TZ_KEY]: [browserZone()] }
+    : this.filterValues()));
   readonly editShowTime = signal(false);
+  readonly editTimezone = signal('browser');
+  readonly editWeekStart = signal<WeekStart>('monday');
+  readonly editLinks = signal<DashboardLink[]>([]);
+  readonly weekStarts = WEEK_STARTS;
+  /** Zones offered in the editor: the viewer's own, UTC, India, and the rest this browser knows. */
+  readonly zones = zoneList();
+  /** Multi-choice dropdowns a section can repeat for. */
+  readonly repeatFilters = computed(() => this.editFilters().filter((f) => f.type === 'select' && f.multiple));
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private readonly autoRefresh = effect(() => {
     if (this.refreshTimer) clearInterval(this.refreshTimer);
@@ -298,6 +347,10 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
    */
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && this.viewPanel() && !this.editing()) {
+      this.setView(null);
+      return;
+    }
     if (e.key === 'Escape' && this.kiosk()) {
       this.router.navigate([], { queryParams: { kiosk: null }, queryParamsHandling: 'merge' });
       return;
@@ -372,6 +425,10 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.items.set(cfg.panels.map((p) => ({ x: p.x, y: p.y, cols: p.w, rows: p.h, panel: { ...p, viz: { ...p.viz } } })));
     this.editFilters.set(cfg.filters.map((f) => ({ ...f })));
     this.editShowTime.set(!!cfg.time);
+    // New pickers on an Indian browser default to India time; elsewhere to the viewer's own zone.
+    this.editTimezone.set(cfg.time?.timezone ?? (browserZone() === DEFAULT_TIME_ZONE ? DEFAULT_TIME_ZONE : 'browser'));
+    this.editWeekStart.set(cfg.time?.weekStart ?? 'monday');
+    this.editLinks.set((cfg.links ?? []).map((l) => ({ ...l })));
     this.showShare.set(false);
     this.selected.set(null);
     this.editing.set(true);
@@ -538,6 +595,16 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
     this.record();
   }
 
+  setSectionRepeat(id: string, filterId: string) {
+    this.sections.update((s) => s.map((x) => (x.id === id ? { ...x, repeat: filterId || undefined } : x)));
+    this.record(`s:${id}:repeat`);
+  }
+
+  /** Description, background and header links of a panel. */
+  setPanelExtras(id: string, patch: { description?: string; transparent?: boolean; links?: PanelLink[] }) {
+    this.updatePanel(id, patch);
+  }
+
   toggleRole(id: string, on: boolean) {
     if (on) this.roleIds.add(id);
     else this.roleIds.delete(id);
@@ -552,7 +619,10 @@ export class DashboardViewComponent implements OnInit, OnDestroy {
       sections: this.sections().map((s) => ({ id: s.id, title: s.title.trim() })),
       panels: this.items().map((i) => ({ ...i.panel, x: i.x, y: i.y, w: i.cols, h: i.rows })),
       filters: this.editFilters(),
-      ...(this.editShowTime() && { time: this.timeConfig() ?? {} }),
+      ...(this.editShowTime() && {
+        time: { ...(this.timeConfig() ?? {}), timezone: this.editTimezone(), ...(this.editWeekStart() !== 'monday' ? { weekStart: this.editWeekStart() } : { weekStart: undefined }) },
+      }),
+      links: this.editLinks(),
     };
     this.saving.set(true);
     this.api.save(d.id, { title: this.title.trim(), description: this.description.trim(), config, roleIds: [...this.roleIds], version: d.version }).subscribe({
@@ -610,4 +680,17 @@ function shrink(dataUrl: string, type: string): Promise<string> {
     img.onerror = () => reject(new Error('unreadable image'));
     img.src = dataUrl;
   });
+}
+
+/** The viewer's own time zone, as the browser reports it. Asia/Calcutta is the older name of Asia/Kolkata. */
+function browserZone(): string {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (tz === 'Asia/Calcutta') return 'Asia/Kolkata';
+  return isTimeZone(tz) ? tz : DEFAULT_TIME_ZONE;
+}
+
+function zoneList(): string[] {
+  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] };
+  const known = intl.supportedValuesOf?.('timeZone') ?? [];
+  return [...new Set(['Asia/Kolkata', 'UTC', ...known])];
 }

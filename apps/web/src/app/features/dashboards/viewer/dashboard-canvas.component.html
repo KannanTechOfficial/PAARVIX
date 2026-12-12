@@ -26,6 +26,13 @@
     </nav>
   }
 
+  @if (single(); as p) {
+    <!-- One panel on its own, full size. Esc or the button goes back. -->
+    <section class="single" [attr.aria-label]="p.title">
+      <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()"
+        [filters]="filtersFor(p)" [share]="share()" [canExpand]="true" [expanded]="true" (expand)="viewPanelChange.emit(null)" />
+    </section>
+  } @else {
   @for (s of shown(); track s.section.id) {
     <section class="section" [attr.data-section]="s.section.id" [attr.aria-label]="s.section.title || null">
       @if (s.section.title && (sections().length > 1 || phone())) {
@@ -35,21 +42,21 @@
       @if (s.headlines.length) {
         <div class="headlines" [style.--n]="s.headlines.length">
           @for (p of s.headlines; track keyOf(p); let i = $index) {
-            <pvx-viewer-panel [style.--i]="i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" />
+            <pvx-viewer-panel [style.--i]="i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [canExpand]="canExpand()" (expand)="toggleView(p)" />
           }
         </div>
       }
 
       @if (s.notes.length) {
         <div class="notes">
-          @for (p of s.notes; track keyOf(p)) { <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [share]="share()" /> }
+          @for (p of s.notes; track keyOf(p)) { <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [share]="share()" [canExpand]="canExpand()" (expand)="toggleView(p)" /> }
         </div>
       }
 
       @if (s.stories.length) {
         <div class="stories" [class.pair]="s.stories.length > 1">
           @for (p of s.stories; track keyOf(p); let i = $index) {
-            <pvx-viewer-panel [style.--i]="s.headlines.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" />
+            <pvx-viewer-panel [style.--i]="s.headlines.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [canExpand]="canExpand()" (expand)="toggleView(p)" />
           }
         </div>
       }
@@ -57,7 +64,7 @@
       @if (s.supporting.length) {
         <div class="supporting" [class.strip]="phone() && s.supporting.length > 1">
           @for (p of s.supporting; track keyOf(p); let i = $index) {
-            <pvx-viewer-panel [style.--i]="s.headlines.length + s.stories.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" />
+            <pvx-viewer-panel [style.--i]="s.headlines.length + s.stories.length + i" [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [canExpand]="canExpand()" (expand)="toggleView(p)" />
           }
         </div>
       }
@@ -65,7 +72,7 @@
       @if (s.details.length) {
         <div class="details">
           @for (p of s.details; track keyOf(p)) {
-            <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()"
+            <pvx-viewer-panel [dashboardId]="dashboardId()" [panel]="p" [layout]="phone() ? 'phone' : 'desktop'" [asRole]="asRole()" [refreshKey]="refreshKey()" [filters]="filtersFor(p)" [share]="share()" [canExpand]="canExpand()" (expand)="toggleView(p)"
               (openDetail)="openSheet($event)" />
           }
         </div>
@@ -73,8 +80,10 @@
     </section>
   }
 
+  }
+
   <!-- Phone: the sections as an app's tab bar. -->
-  @if (tabbed()) {
+  @if (tabbed() && !single()) {
     <nav class="tabbar" [attr.aria-label]="'dashboards.sections' | translate">
       @for (s of sections(); track s.section.id; let i = $index) {
         <button type="button" [class.on]="active() === i" [attr.aria-current]="active() === i ? 'page' : null" (click)="selectTab(i)">
